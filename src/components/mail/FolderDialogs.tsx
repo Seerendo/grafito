@@ -188,7 +188,7 @@ export function FolderMenu({
       type="button"
       role="menuitem"
       onClick={() => onPick(action)}
-      className="flex h-9 w-full items-center gap-2 px-3 text-left text-sm hover:bg-elevated"
+      className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-elevated"
     >
       {icon}
       {t(label)}
@@ -212,7 +212,7 @@ export function FolderMenu({
           top: Math.min(y, window.innerHeight - 130),
           width,
         }}
-        className="fixed z-50 rounded-md border border-line bg-surface py-1 shadow-2xl"
+        className="fixed z-50 rounded-md border border-line bg-surface p-1 shadow-2xl"
       >
         {item("create", "Nueva subcarpeta", <FolderPlus className="size-4 text-faint" />)}
         {item("rename", "Cambiar nombre", <FolderPen className="size-4 text-faint" />)}

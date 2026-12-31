@@ -1554,7 +1554,7 @@ function RowMenu({
         run();
         onClose();
       }}
-      className="flex h-9 w-full items-center gap-2 px-3 text-left text-sm hover:bg-elevated"
+      className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-elevated"
     >
       {icon}
       {t(label)}
@@ -1580,7 +1580,7 @@ function RowMenu({
           top: Math.min(y, window.innerHeight - height - 8),
           width,
         }}
-        className="fixed z-50 rounded-md border border-line bg-surface py-1 shadow-2xl"
+        className="fixed z-50 rounded-md border border-line bg-surface p-1 shadow-2xl"
       >
         {item("Abrir", <Eye className="size-4 text-faint" />, () => onOpen(null))}
         {item(
@@ -1659,7 +1659,7 @@ function MovePicker({
           width,
           maxHeight: height,
         }}
-        className="fixed z-50 overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-2xl"
+        className="fixed z-50 overflow-y-auto rounded-md border border-line bg-surface p-1 shadow-2xl"
       >
         <p className="px-3 py-1.5 text-xs text-faint">
           {count === 1 ? t("Mover a…") : t("Mover {0} correos a…", { 0: count })}
@@ -1670,7 +1670,7 @@ function MovePicker({
             type="button"
             role="menuitem"
             onClick={() => onPick(item.target)}
-            className="flex h-9 w-full items-center gap-2 px-3 text-left text-sm hover:bg-elevated"
+            className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-elevated"
           >
             {"role" in item.target && item.target.role === "trash" ? (
               <Trash2 className="size-4 text-faint" />

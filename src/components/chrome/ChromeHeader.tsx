@@ -139,7 +139,7 @@ export function AccountMenu({
         <div
           role="menu"
           data-ui="popover"
-          className={`absolute right-0 z-30 w-56 rounded-md border border-line bg-surface py-1 shadow-2xl ${
+          className={`absolute right-0 z-30 w-56 rounded-md border border-line bg-surface p-1 shadow-2xl ${
             up ? "bottom-full mb-1" : "mt-1"
           }`}
         >
@@ -149,7 +149,7 @@ export function AccountMenu({
               type="button"
               role="menuitem"
               onClick={() => go("/admin")}
-              className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
+              className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-elevated"
             >
               <Shield className="size-4 text-muted" />
               {t("Administración")}
@@ -164,7 +164,7 @@ export function AccountMenu({
                 setOpen(false);
                 onAccount();
               }}
-              className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
+              className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-elevated"
             >
               <UserRound className="size-4 text-muted" />
               {t("Cuenta")}
@@ -177,7 +177,7 @@ export function AccountMenu({
               setOpen(false);
               void leaveApp();
             }}
-            className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
+            className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-elevated"
           >
             <LogOut className="size-4 text-muted" />
             {t("Salir")}
@@ -190,7 +190,7 @@ export function AccountMenu({
                 setUnsent(false);
                 void leaveApp(userId).then((left) => setUnsent(!left));
               }}
-              className="flex h-11 w-full items-center gap-2 px-3 text-left text-sm text-fg"
+              className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-elevated"
             >
               <MonitorX className="size-4 text-muted" />
               {t("Salir y olvidar este equipo")}

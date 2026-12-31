@@ -814,7 +814,7 @@ export function Recipients({
         <ul
           role="listbox"
           data-ui="mail-recipients"
-          className="absolute top-full right-0 left-0 z-20 mt-1 max-h-72 overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-2xl"
+          className="absolute top-full right-0 left-0 z-20 mt-1 max-h-72 overflow-y-auto rounded-md border border-line bg-surface p-1 shadow-2xl"
         >
           {people.map((item, index) => (
             <li
@@ -825,7 +825,7 @@ export function Recipients({
                 event.preventDefault();
                 choose(item);
               }}
-              className={`flex cursor-pointer items-center gap-2 px-3 py-2 ${index === active ? "bg-elevated" : ""}`}
+              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 ${index === active ? "bg-elevated" : ""}`}
             >
               <span className="min-w-0 flex-1 truncate">
                 {item.name ? <span className="font-medium">{item.name} </span> : null}

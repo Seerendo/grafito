@@ -343,26 +343,36 @@ Migration `0140_clinic.sql`, of phases 0 and 1:
   **Nueva admisión** finds a patient or registers one on the way. A patient and an admission open in their form; what an admission says is
   changed while it goes on, and what it said before is kept, sealed (`0141_clinic_encounter_change.sql`).
 - **Arrivals**: service, consultation or emergency, reason, who waits (emergencies first), who is being seen, and when they left.
-- **Catalogues** (`0142_clinic_appointments.sql`, `domain/clinic-agenda.ts`): services, specialties, professionals, rooms and types of
-  appointment are of each centre; types of document and relationships, of the institution. Code and name are once. Nothing is deleted: it stops
-  being in use, and not while something to come needs it. Whoever has `clinic.manage` makes one where it is chosen.
+- **What is asked of a patient** (`domain/clinic-fields.ts`), by tabs: personal data, birth, residence, additional, representative,
+  contacts and assignment. All of it is sealed with the rest, so a field is never a column. A field shows only when it makes sense for
+  them, and what was written in it is kept. Each institution chooses which ones it requires, except their identification, which always is.
+  It is looked at when somebody saves: the patients there are stay as they are, and what they lack is asked for the next time.
+  Nothing is required of somebody unidentified.
+- **Catalogues** (`0142_clinic_appointments.sql`, `0143_clinic_catalogs.sql`, `domain/clinic-agenda.ts`): services, specialties,
+  professionals, rooms and types of appointment are of each centre; the other twenty-six, which say something of a patient, of the
+  institution. What they begin with is in the code (`server/clinic/catalog-start.ts`), those of Ecuador, and **each one is written in the
+  database the first time somebody asks for it**: a module that is not used takes no room. Code and name are once.
+  Deleting is only logical: it is no longer offered, whatever has it keeps it, and it may be restored. What is of a patient is sealed, so
+  nobody can tell who uses it, and deleting it for good would leave them without what they say. What an appointment to come needs is not
+  deleted. Whoever has `clinic.manage` makes one where it is chosen.
 - **Citas** (`server/clinic/appointments.ts`): the hours of each professional, in their time zone, say the free times. Giving one holds the
   professional, the room and the patient, in that order, looks again at what is taken, and offers the nearest free times when it clashes. The
   same function changes it, with what it said kept and sealed. Who comes is admitted if Admisión is on and whoever says it may register.
 - **Encryption by patient** from the first one, with search by digests, and the change of key of the installation.
-- **The log of reads**, written before the answer, that the database does not let anybody change nor delete, and seen by `clinic.supervise`.
+- **The log of reads**, that no screen shows until there is a part for audit, written before the answer, that the database does not let anybody change nor delete, and seen by `clinic.supervise`.
 
 Where it is not as designed, and until when:
 
-| Of the design                                     | Today                                                                                                                                                                       | Until                         |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| S1: an administrator holds no permission of Salud | They hold the five there are, which give who a patient is and when they came. There is no clinical record yet to protect from them                                          | `clinic.read`, in phase 2     |
-| S7: Salud does not turn on with copies in clear   | It does: what is of a patient is sealed in the copy too, and the key is not in a plain one. It does not work without the key. Nobody is asked yet to confirm a copy of it   | Before the first real patient |
-| The reason to be with a patient, and the reserved | Not there: whoever may see patients sees those of their institutions                                                                                                        | Phase 2                       |
-| The digest of the row before, in the log          | Not there. The database refuses changes, and somebody with its password could take that away                                                                                | Before the first real patient |
-| A search or a list in the log                     | It says how many were shown, and not which                                                                                                                                  | Before the first real patient |
-| `clinic_patient_id`, sex and gender, deceased     | The documents are inside the sealed data, with a digest apart; one field for sex; no deceased, nor country of a document                                                    | With the country              |
-| Staff, triage, transfer, joining two records      | Not there. A professional is a line of a catalogue and not an account, so nobody has an agenda of their own; no waiting list, repeated appointments, holidays nor reminders | The rest of phase 1           |
+| Of the design                                      | Today                                                                                                                                                                       | Until                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| S1: an administrator holds no permission of Salud  | They hold the five there are, which give who a patient is and when they came. There is no clinical record yet to protect from them                                          | `clinic.read`, in phase 2              |
+| S7: Salud does not turn on with copies in clear    | It does: what is of a patient is sealed in the copy too, and the key is not in a plain one. It does not work without the key. Nobody is asked yet to confirm a copy of it   | Before the first real patient          |
+| The reason to be with a patient, and the reserved  | Not there: whoever may see patients sees those of their institutions                                                                                                        | Phase 2                                |
+| The digest of the row before, in the log           | Not there. The database refuses changes, and somebody with its password could take that away                                                                                | Before the first real patient          |
+| A search or a list in the log                      | It says how many were shown, and not which                                                                                                                                  | Before the first real patient          |
+| Parishes and cantons of Ecuador, health facilities | Empty: they are made on the way                                                                                                                                             | When there is an official list to load |
+| `clinic_patient_id`, sex and gender, deceased      | The documents are inside the sealed data, with a digest apart; one field for sex; no deceased, nor country of a document                                                    | With the country                       |
+| Staff, triage, transfer, joining two records       | Not there. A professional is a line of a catalogue and not an account, so nobody has an agenda of their own; no waiting list, repeated appointments, holidays nor reminders | The rest of phase 1                    |
 
 ## 14. Decisions
 

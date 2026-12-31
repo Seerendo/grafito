@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/app/i18n";
 import { useCan } from "@/app/permissions";
 import { FormPage } from "@/components/modules/FormPage";
+import { PaneBody, PaneStrip, type Pane } from "@/components/modules/Panes";
 import { Part, Problem } from "@/components/modules/parts";
 import { PLAIN } from "@/components/modules/text";
 import { EVENT_NAMES, type Appointment, type AppointmentEvent } from "@/domain/clinic-agenda";
@@ -27,6 +28,7 @@ export function AppointmentPage({ id, ...tab }: InTab & { id: string }) {
   const [error, setError] = useState("");
   const [failed, setFailed] = useState("");
   const [changing, setChanging] = useState(false);
+  const [pane, setPane] = useState("appointment");
   const writing = useRef(false);
   writing.current = changing;
   const load = useCallback(async () => {
@@ -65,12 +67,64 @@ export function AppointmentPage({ id, ...tab }: InTab & { id: string }) {
         }}
       />
     );
+  const panes: Pane[] = [
+    {
+      id: "appointment",
+      name: t("Cita médica"),
+      show: () => (
+        <div className="max-w-5xl">
+          <Part title={t("Cita médica")}>
+            <Facts
+              of={[
+                [t("Fecha y hora"), `${longDay(dayAt(appointment.start))}\n${spanOf(appointment)}`],
+                [t("Profesional"), appointment.professional],
+                [t("Servicio"), appointment.service],
+                [t("Tipo de cita"), t(appointment.visit)],
+                [t("Organización"), appointment.centre],
+                [t("Consultorio"), appointment.room],
+                [t("Duración"), t("{0} min", { 0: appointment.minutes })],
+                [t("Motivo"), appointment.reason],
+                [t("Notas"), appointment.notes],
+              ]}
+            />
+          </Part>
+        </div>
+      ),
+    },
+    {
+      id: "patient",
+      name: t("Paciente"),
+      show: () => (
+        <div className="max-w-5xl">
+          <Part title={t("Paciente")}>
+            <Chosen patient={appointment.patient} onOpen={() => onOpen(appointment.patient.id)} />
+          </Part>
+        </div>
+      ),
+    },
+    {
+      id: "history",
+      name: t("Historial"),
+      show: () => (
+        <div className="max-w-5xl">
+          <Part title={t("Historial")}>
+            <History
+              name="clinic-appointment-events"
+              of={events.map((one) => ({
+                ...one,
+                what: t(EVENT_NAMES[one.action] ?? one.action),
+              }))}
+            />
+          </Part>
+        </div>
+      ),
+    },
+  ];
   return (
     <FormPage
       name="clinic-appointment"
-      over={t("Cita médica")}
       title={nameOf(appointment.patient)}
-      about={`${longDay(dayAt(appointment.start))} · ${spanOf(appointment)}`}
+      panes={<PaneStrip label={t("Cita médica")} panes={panes} current={pane} onChange={setPane} />}
       error={failed || error}
       aside={
         <>
@@ -95,31 +149,7 @@ export function AppointmentPage({ id, ...tab }: InTab & { id: string }) {
         </>
       }
     >
-      <div className="max-w-5xl space-y-4">
-        <Part title={t("Paciente")}>
-          <Chosen patient={appointment.patient} onOpen={() => onOpen(appointment.patient.id)} />
-        </Part>
-        <Part title={t("Cita médica")}>
-          <Facts
-            of={[
-              [t("Profesional"), appointment.professional],
-              [t("Servicio"), appointment.service],
-              [t("Tipo de cita"), t(appointment.visit)],
-              [t("Organización"), appointment.centre],
-              [t("Consultorio"), appointment.room],
-              [t("Duración"), t("{0} min", { 0: appointment.minutes })],
-              [t("Motivo"), appointment.reason],
-              [t("Notas"), appointment.notes],
-            ]}
-          />
-        </Part>
-        <Part title={t("Historial")}>
-          <History
-            name="clinic-appointment-events"
-            of={events.map((one) => ({ ...one, what: t(EVENT_NAMES[one.action] ?? one.action) }))}
-          />
-        </Part>
-      </div>
+      <PaneBody panes={panes} current={pane} />
     </FormPage>
   );
 }

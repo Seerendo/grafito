@@ -5,18 +5,11 @@ import { useCan } from "@/app/permissions";
 import { DataTable } from "@/components/modules/DataTable";
 import { Bar } from "@/components/modules/ListPage";
 import { Problem } from "@/components/modules/parts";
-import { LIST, moment, PLAIN, PRIMARY } from "@/components/modules/text";
-import {
-  ACCESS_NAMES,
-  KIND_NAMES,
-  SEX_NAMES,
-  type ClinicAccess,
-  type Encounter,
-  type Patient,
-} from "@/domain/clinic";
+import { moment, PLAIN, PRIMARY } from "@/components/modules/text";
+import { KIND_NAMES, type Encounter, type Patient } from "@/domain/clinic";
 import type { Appointment } from "@/domain/clinic-agenda";
 import { PERMISSION } from "@/domain/permissions";
-import { clinicAccesses, clinicPatient } from "@/server/clinic.functions";
+import { clinicPatient } from "@/server/clinic.functions";
 import { patientAppointments } from "@/server/clinic-appointments.functions";
 import { patientEncounters } from "@/server/clinic-admission.functions";
 import { appointmentColumns } from "./appointment-columns";
@@ -27,11 +20,11 @@ import type { InTab } from "./ClinicScreen";
 import { Status } from "./parts";
 import { PatientEditor } from "./PatientForm";
 import { appointmentPlace, visitPlace } from "./sections";
-import { ageText, dayOf, nameOf } from "./text";
+import { nameOf } from "./text";
 
 type Read = { patient: Patient; institution: string; orgId: string };
 
-/** One patient, in the form it is changed with, and under it when they came. */
+/** One patient, in the form it is changed with, and when they came in tabs of their own. */
 export function PatientPage({
   id,
   orgId: chosen,
@@ -45,11 +38,11 @@ export function PatientPage({
 }: InTab & { id: string }) {
   const registers = useCan(PERMISSION.clinicRegister);
   const appoints = useCan(PERMISSION.clinicAppoint);
-  const supervises = useCan(PERMISSION.clinicSupervise);
   const [read, setRead] = useState<Read | null>(null);
   const [error, setError] = useState("");
   /** Being admitted or given a time, in the place of their form. */
   const [making, setMaking] = useState<"visit" | "appointment" | Appointment | null>(null);
+  const [pane, setPane] = useState("");
   const dirty = useRef(false);
   const load = useCallback(async () => {
     const answer = await clinicPatient({ data: { id } }).catch(() => null);
@@ -101,6 +94,36 @@ export function PatientPage({
         orgId={orgId}
         patient={patient}
         locked={!registers}
+        pane={pane}
+        onPane={setPane}
+        more={[
+          ...(appoints
+            ? [
+                {
+                  id: "appointments",
+                  name: t("Citas"),
+                  show: () => (
+                    <Appointments
+                      patientId={id}
+                      seen={seen}
+                      onOpen={onOpen}
+                      onChange={setMaking}
+                      onChanged={onChanged}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(registers
+            ? [
+                {
+                  id: "visits",
+                  name: t("Admisiones"),
+                  show: () => <Visits patientId={id} seen={seen} onOpen={onOpen} />,
+                },
+              ]
+            : []),
+        ]}
         onTell={onUnsaved}
         onSaved={(now) => {
           dirty.current = false;
@@ -110,14 +133,7 @@ export function PatientPage({
           else onSwap(now);
         }}
         page={(changed) => ({
-          over: t("N.º historia {0}", { 0: patient.number }),
           title: nameOf(patient),
-          about: [
-            ageText(patient),
-            t(SEX_NAMES[patient.sex]),
-            ...(patient.born ? [dayOf(patient.born)] : []),
-            ...(patient.unidentified ? [t("Sin identificar")] : []),
-          ].join(" · "),
           aside: changed ? null : (
             <>
               {appoints ? (
@@ -135,20 +151,7 @@ export function PatientPage({
             </>
           ),
         })}
-      >
-        <Problem>{error}</Problem>
-        {appoints ? (
-          <Appointments
-            patientId={id}
-            seen={seen}
-            onOpen={onOpen}
-            onChange={setMaking}
-            onChanged={onChanged}
-          />
-        ) : null}
-        {registers ? <Visits patientId={id} seen={seen} onOpen={onOpen} /> : null}
-        {supervises ? <Accesses patientId={id} seen={seen} /> : null}
-      </PatientEditor>
+      />
     </div>
   );
 }
@@ -190,7 +193,6 @@ function Appointments({
   const one = list?.find((appointment) => appointment.id === picked);
   return (
     <section className="space-y-2">
-      <h3 className="text-sm font-medium">{t("Citas")}</h3>
       <Problem>{failed}</Problem>
       {error ? (
         <p className="text-sm text-danger">{t(error)}</p>
@@ -259,7 +261,6 @@ function Visits({
   const one = list?.find((visit) => visit.id === picked);
   return (
     <section className="space-y-2">
-      <h3 className="text-sm font-medium">{t("Admisiones")}</h3>
       {error ? (
         <p className="text-sm text-danger">{t(error)}</p>
       ) : !list ? (
@@ -292,37 +293,5 @@ function Visits({
         <p className="text-sm text-muted">{t("Todavía no ha venido.")}</p>
       )}
     </section>
-  );
-}
-
-function Accesses({ patientId, seen }: { patientId: string; seen: number }) {
-  const [list, setList] = useState<ClinicAccess[] | null>(null);
-  useEffect(() => {
-    let on = true;
-    void clinicAccesses({ data: { id: patientId } })
-      .catch(() => null)
-      .then((answer) => {
-        if (on && answer?.ok) setList(answer.accesses);
-      });
-    return () => {
-      on = false;
-    };
-  }, [patientId, seen]);
-  if (!list) return null;
-  return (
-    <details data-ui="clinic-accesses" className="text-sm">
-      <summary className="min-h-11 cursor-pointer content-center font-medium">
-        {t("Quién ha visto sus datos")}
-      </summary>
-      <ul className={LIST}>
-        {list.map((one) => (
-          <li key={one.seq} className="flex flex-wrap gap-x-4 px-4 py-2">
-            <span className="w-36 shrink-0 text-muted">{moment(one.at)}</span>
-            <span className="min-w-32 flex-1 [overflow-wrap:anywhere]">{one.actor}</span>
-            <span className="text-muted">{t(ACCESS_NAMES[one.action] ?? one.action)}</span>
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { intl, t } from "@/app/i18n";
 import { INPUT, TextInput } from "@/components/modules/fields";
 import { FormPage } from "@/components/modules/FormPage";
+import { PaneBody, PaneStrip, type Pane } from "@/components/modules/Panes";
 import { Part } from "@/components/modules/parts";
 import { Pick } from "@/components/modules/Pick";
 import { toFirstWrong, useSending } from "@/components/modules/sending";
@@ -10,6 +11,7 @@ import { useUnsaved } from "@/components/modules/tabs";
 import { PRIMARY } from "@/components/modules/text";
 import {
   CATALOG_NAMES,
+  CATALOG_WITHIN,
   usualHours,
   validHours,
   type CatalogItem,
@@ -41,7 +43,7 @@ export function CatalogForm({
   const [had] = useState(() => ({
     name: item?.name ?? "",
     code: item?.code ?? "",
-    active: item?.active ?? true,
+    parentId: item?.details.parentId ?? "",
     specialtyId: item?.details.specialtyId ?? "",
     serviceIds: item?.details.serviceIds ?? [],
     hours: item?.details.hours ?? (kind === "professional" ? usualHours() : []),
@@ -49,67 +51,33 @@ export function CatalogForm({
   }));
   const [data, setData] = useState(had);
   const [tried, setTried] = useState(false);
+  const [pane, setPane] = useState("data");
   const { busy, error, send } = useSending();
   const dirty = JSON.stringify(data) !== JSON.stringify(had);
   useUnsaved(dirty, onTell);
   const set = (change: Partial<typeof had>) => setData((now) => ({ ...now, ...change }));
   const minutes = Number(data.minutes);
+  const within = CATALOG_WITHIN[kind];
   const found = {
     name: data.name.trim() ? "" : t("Escribe el nombre."),
     minutes:
       kind !== "visit" || (Number.isInteger(minutes) && minutes >= 5 && minutes <= 720)
         ? ""
         : t("Entre 5 y 720 minutos."),
+    parentId: within && !data.parentId ? t("Elige de cuál es.") : "",
     hours: validHours(data.hours) ? "" : t("Revisa el horario: se pisa o no acaba."),
   };
-  const wrong = tried ? found : { name: "", minutes: "", hours: "" };
+  const wrong = tried ? found : { name: "", minutes: "", hours: "", parentId: "" };
   const services = catalog.items?.filter(
     (one) => one.kind === "service" && (one.active || had.serviceIds.includes(one.id)),
   );
   const zone = item?.details.zone ?? ZONE;
-  return (
-    <FormPage
-      name="clinic-catalog-form"
-      over={t(CATALOG_NAMES[kind])}
-      title={item ? t(item.name) : t("Nuevo")}
-      dirty={dirty}
-      onBack={onBack}
-      error={error}
-      foot={
-        <button type="submit" disabled={busy || !dirty} className={PRIMARY}>
-          {t("Guardar")}
-        </button>
-      }
-      onSubmit={(event) => {
-        if (!dirty) return;
-        if (Object.values(found).some(Boolean)) {
-          setTried(true);
-          return toFirstWrong(box.current);
-        }
-        void send(event, async () => {
-          const answer = await saveClinicCatalog({
-            data: {
-              ...(item ? { id: item.id } : {}),
-              orgId,
-              kind,
-              name: data.name,
-              code: data.code,
-              active: data.active,
-              details: {
-                ...(data.specialtyId ? { specialtyId: data.specialtyId } : {}),
-                ...(kind === "visit" ? { minutes } : {}),
-                ...(kind === "professional"
-                  ? { serviceIds: data.serviceIds, hours: data.hours, zone }
-                  : {}),
-              },
-            },
-          });
-          if (answer.ok) onSaved(answer.item);
-          return answer;
-        });
-      }}
-    >
-      <div ref={box} className="max-w-5xl space-y-4">
+  const panes: Pane[] = [
+    {
+      id: "data",
+      name: t("Datos"),
+      wrong: Boolean(wrong.name),
+      show: () => (
         <Part title={t("Datos")}>
           <div className="grid items-start gap-x-4 gap-y-3 @2xl:grid-cols-2">
             <TextInput
@@ -149,61 +117,137 @@ export function CatalogForm({
                 error={wrong.minutes}
               />
             ) : null}
-            {item ? (
-              <label className="flex min-h-11 items-center gap-3 self-end text-sm">
-                <input
-                  type="checkbox"
-                  checked={data.active}
-                  onChange={(event) => set({ active: event.target.checked })}
-                />
-                {t("Activo")}
-              </label>
+            {within ? (
+              <Pick
+                label={within === "province" ? t("Provincia") : t("Cantón")}
+                required
+                choices={catalog.choices(within, had.parentId)}
+                value={data.parentId}
+                onChange={(parentId) => set({ parentId })}
+                onMake={within === "province" ? catalog.make(within) : undefined}
+                error={wrong.parentId}
+              />
             ) : null}
           </div>
         </Part>
-        {kind === "professional" && services?.length ? (
-          <Part title={t("Servicios que atiende")}>
-            <div className="grid gap-x-4 @2xl:grid-cols-2">
-              <label className="flex min-h-11 items-center gap-3 text-sm @2xl:col-span-2">
-                <input
-                  type="checkbox"
-                  checked={!data.serviceIds.length}
-                  // Any of the others is what takes it away.
-                  disabled={!data.serviceIds.length}
-                  onChange={() => set({ serviceIds: [] })}
-                />
-                {t("Todos")}
-              </label>
-              {services.map((one) => (
-                <label key={one.id} className="flex min-h-11 items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={data.serviceIds.includes(one.id)}
-                    onChange={(event) =>
-                      set({
-                        serviceIds: event.target.checked
-                          ? [...data.serviceIds, one.id]
-                          : data.serviceIds.filter((id) => id !== one.id),
-                      })
-                    }
-                  />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{one.name}</span>
-                </label>
-              ))}
-            </div>
-          </Part>
-        ) : null}
-        {kind === "professional" ? (
-          <Part title={t("Horario")}>
-            <HoursFields hours={data.hours} onChange={(hours) => set({ hours })} />
-            {wrong.hours ? (
-              <p role="alert" className="text-sm text-danger">
-                {wrong.hours}
-              </p>
-            ) : null}
-            {zone === ZONE ? null : <p className="text-xs text-muted">{zone}</p>}
-          </Part>
-        ) : null}
+      ),
+    },
+    ...(kind === "professional" && services?.length
+      ? [
+          {
+            id: "services",
+            name: t("Servicios"),
+            show: () => (
+              <Part title={t("Servicios que atiende")}>
+                <div className="grid gap-x-4 @2xl:grid-cols-2">
+                  <label className="flex min-h-11 items-center gap-3 text-sm @2xl:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={!data.serviceIds.length}
+                      // Any of the others is what takes it away.
+                      disabled={!data.serviceIds.length}
+                      onChange={() => set({ serviceIds: [] })}
+                    />
+                    {t("Todos")}
+                  </label>
+                  {services.map((one) => (
+                    <label key={one.id} className="flex min-h-11 items-center gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={data.serviceIds.includes(one.id)}
+                        onChange={(event) =>
+                          set({
+                            serviceIds: event.target.checked
+                              ? [...data.serviceIds, one.id]
+                              : data.serviceIds.filter((id) => id !== one.id),
+                          })
+                        }
+                      />
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{one.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </Part>
+            ),
+          },
+        ]
+      : []),
+    ...(kind === "professional"
+      ? [
+          {
+            id: "hours",
+            name: t("Horario"),
+            wrong: Boolean(wrong.hours),
+            show: () => (
+              <Part title={t("Horario")}>
+                <HoursFields hours={data.hours} onChange={(hours) => set({ hours })} />
+                {wrong.hours ? (
+                  <p role="alert" className="text-sm text-danger">
+                    {wrong.hours}
+                  </p>
+                ) : null}
+                {zone === ZONE ? null : <p className="text-xs text-muted">{zone}</p>}
+              </Part>
+            ),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <FormPage
+      name="clinic-catalog-form"
+      panes={
+        panes.length > 1 ? (
+          <PaneStrip
+            label={t(CATALOG_NAMES[kind])}
+            panes={panes}
+            current={pane}
+            onChange={setPane}
+          />
+        ) : undefined
+      }
+      title={item ? t(item.name) : t("{0}: nuevo", { 0: t(CATALOG_NAMES[kind]) })}
+      dirty={dirty}
+      onBack={onBack}
+      error={error}
+      foot={
+        <button type="submit" disabled={busy || !dirty} className={PRIMARY}>
+          {t("Guardar")}
+        </button>
+      }
+      onSubmit={(event) => {
+        if (!dirty) return;
+        if (Object.values(found).some(Boolean)) {
+          setTried(true);
+          setPane(found.hours && !found.name ? "hours" : "data");
+          return toFirstWrong(box.current);
+        }
+        void send(event, async () => {
+          const answer = await saveClinicCatalog({
+            data: {
+              ...(item ? { id: item.id } : {}),
+              orgId,
+              kind,
+              name: data.name,
+              code: data.code,
+              active: item?.active ?? true,
+              details: {
+                ...(within ? { parentId: data.parentId } : {}),
+                ...(data.specialtyId ? { specialtyId: data.specialtyId } : {}),
+                ...(kind === "visit" ? { minutes } : {}),
+                ...(kind === "professional"
+                  ? { serviceIds: data.serviceIds, hours: data.hours, zone }
+                  : {}),
+              },
+            },
+          });
+          if (answer.ok) onSaved(answer.item);
+          return answer;
+        });
+      }}
+    >
+      <div ref={box} className="max-w-5xl">
+        <PaneBody panes={panes} current={pane} />
       </div>
     </FormPage>
   );

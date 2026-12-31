@@ -38,9 +38,10 @@ const LISTS = [
 ] as const;
 export type CatalogKind = (typeof LISTS)[number][0];
 export const CATALOGS = LISTS.map(([id]) => id) as [CatalogKind, ...CatalogKind[]];
-export const CATALOG_NAMES = Object.fromEntries(
-  LISTS.map(([id, name]) => [id, name]),
-) as Record<CatalogKind, string>;
+export const CATALOG_NAMES = Object.fromEntries(LISTS.map(([id, name]) => [id, name])) as Record<
+  CatalogKind,
+  string
+>;
 export const CATALOG_ABOUT = Object.fromEntries(
   LISTS.map(([id, , about]) => [id, about]),
 ) as Record<CatalogKind, string>;

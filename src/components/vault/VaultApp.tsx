@@ -221,6 +221,8 @@ function VaultWorkspace() {
           state.setDialog(null);
           return;
         }
+        // Whoever had the focus already did something with it, and says where the focus is.
+        if (event.defaultPrevented) return;
         const target = event.target;
         if (
           target instanceof HTMLElement &&

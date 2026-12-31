@@ -451,6 +451,7 @@ Made for **Salud** and for those that come (`components/modules/`):
   always there so that the rows do not move.
 - Something new is made in the place of the list, not in a dialog (`FormPage`): its head and its buttons stay in sight and only what is between
   moves. Going back, Escape, closing the tab or the window asks only when something written would be lost. The focus goes back to where it was.
+- What there is to say of something goes in tabs inside of it (`Panes.tsx`), and not one part under another. On top there is only its name.
 - Each field has its name in sight and what is wrong next to it (`fields.tsx`). A date is written day, month and year, and said in words below.
 - What is chosen from a list is found by writing (`Pick`), and whoever may makes another right there.
 - What there is opens in its form, which is changed right there by whoever may. Colours are those of the theme.

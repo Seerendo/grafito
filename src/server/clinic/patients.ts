@@ -184,11 +184,11 @@ export async function savePatient(
   const more = Object.fromEntries(Object.entries(given.more).filter(([, said]) => said));
   const contacts = given.contacts.filter((one) => one.name || one.phone);
   const data: PatientData = { ...given, documents, contacts, more };
-  const wrong = PATIENT_FIELDS.find((field) => !validSaid(field, saidOf(data, field)));
-  if (wrong) throw new ClinicError(`Revisa este dato: ${wrong.label}.`);
+  if (PATIENT_FIELDS.some((field) => !validSaid(field, saidOf(data, field))))
+    throw new ClinicError("Revisa los datos del paciente.");
   if (missingIn(data, await requiredOf(sql, institution)).length)
     throw new ClinicError("Faltan datos obligatorios.");
-  await requireChoices(sql, institution, more);
+  await requireChoices(sql, { id: orgId, institution }, more);
   const papers = documents.map((one) => digest(`d:${one.type}:${documentKey(one.number)}`));
   const text = JSON.stringify(data);
   const now = Date.now();
@@ -265,14 +265,18 @@ export async function savePatient(
 }
 
 /** What says that it is of a catalogue is there; one that is out of use stays where it was. */
-async function requireChoices(sql: Sql, institution: string, more: Record<string, string>) {
-  const chosen = PATIENT_FIELDS.filter((field) => field.catalog && more[field.key]);
+async function requireChoices(
+  sql: Sql,
+  centre: { id: string; institution: string },
+  more: Record<string, string>,
+) {
+  const chosen = PATIENT_FIELDS.flatMap(({ key, catalog }) =>
+    catalog && more[key] ? [{ id: more[key], kind: catalog }] : [],
+  );
   if (!chosen.length) return;
-  const rows = await sql<{ id: string; kind: string }>`
-    select id, kind from clinic_catalog where org_id = ${institution}
-      and id = any(string_to_array(${lines(chosen.map(({ key }) => more[key]!))}, E'\\n'))`;
-  const there = new Set(rows.map(({ id, kind }) => `${kind} ${id}`));
-  if (chosen.some(({ key, catalog }) => !there.has(`${catalog} ${more[key]}`)))
+  const items = await catalogOf(sql, centre, [...new Set(chosen.map(({ kind }) => kind))]);
+  const there = new Set(items.map(({ id, kind }) => `${kind} ${id}`));
+  if (chosen.some(({ id, kind }) => !there.has(`${kind} ${id}`)))
     throw new ClinicError("Elige algo que esté en el catálogo.");
 }
 

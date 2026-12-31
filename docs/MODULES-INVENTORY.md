@@ -33,10 +33,10 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
 | `inventario`     |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
-| `salud`          |                6 |      1 |                 |                 |       2 |         |           3 |       9 |
+| `salud`          |                7 |      1 |                 |                 |       2 |         |           3 |       9 |
 | `salud-admision` |                7 |        |                 |                 |         |         |           1 |       2 |
 | `salud-citas`    |                6 |        |                 |                 |         |         |           1 |       2 |
-| **Total**        |          **617** | **90** |         **105** |          **33** |  **29** |  **41** |      **56** | **243** |
+| **Total**        |          **618** | **90** |         **105** |          **33** |  **29** |  **41** |      **56** | **243** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -416,10 +416,10 @@ The first module made after the registry (phase 7), so it was not there when the
 
 A family (`within`): its parts are shown under it, and its window has their sections. [HIS-DESIGN.md](HIS-DESIGN.md).
 
-**Server functions** (6)
+**Server functions** (7)
 
 - `clinic`: clinicAccesses, clinicPatient, clinicPatients, clinicReach
-- `clinic-catalog`: clinicCatalog, saveClinicCatalog
+- `clinic-catalog`: clinicCatalog, saveClinicCatalog, saveClinicRequired
 
 **Routes** (1): `/clinic`
 

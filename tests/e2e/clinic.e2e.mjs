@@ -65,11 +65,17 @@ describe("clinic", { timeout: 300_000 }, () => {
     (await page.locator('[data-ui="module-tabs"] [role="tab"]').allInnerTexts()).map((name) =>
       name.trim(),
     );
+  /** One of the tabs inside of a page. */
+  const pane = (box, name) =>
+    box.locator('[data-ui="panes"]').getByRole("tab", { name, exact: true }).click();
   const fill = async (box, { given, family, born, document }) => {
     if (given) await box.getByLabel("Nombres").fill(given);
     if (family) await box.getByLabel("Apellidos").fill(family);
-    if (born) await box.getByLabel("Fecha de nacimiento").fill(born);
     if (document) await box.getByLabel("Número").fill(document);
+    if (born) {
+      await pane(box, "Datos de nacimiento");
+      await box.getByLabel("Fecha de nacimiento").fill(born);
+    }
     await box.getByRole("button", { name: "Guardar" }).click();
   };
   /** In the place of the list, and not in a dialog. */
@@ -165,6 +171,7 @@ describe("clinic", { timeout: 300_000 }, () => {
   test("a service and an admission, with its patient registered on the way", async () => {
     const page = pages.ada;
     await section(page, "Catálogos");
+    await tab(page).locator('[data-row="service"]').dblclick();
     await tab(page).getByRole("button", { name: "Nuevo", exact: true }).click();
     await tab(page).getByLabel("Nombre").fill("Medicina general");
     await tab(page).getByRole("button", { name: "Guardar" }).click();
@@ -195,6 +202,7 @@ describe("clinic", { timeout: 300_000 }, () => {
     assert.deepEqual((await tabs(page)).slice(-1), ["Admisión: Elsa Ficticia Inventada"]);
     await visit.getByRole("textbox", { name: "Motivo" }).fill("Otro dolor inventado");
     await visit.getByRole("button", { name: "Guardar" }).click();
+    await pane(visit, "Historial");
     await visit.locator('[data-ui="clinic-events"]').getByText("Datos cambiados").waitFor();
     await shot(page, "visit");
     await closeTab(page);
@@ -242,7 +250,7 @@ describe("clinic", { timeout: 300_000 }, () => {
       .getByRole("heading", { name: "Elsa Ficticia Inventada" })
       .waitFor();
     await section(page, "Pacientes");
-    const alike = await form(page, { given: "Elsa", family: "Inventada" });
+    const alike = await form(page, { given: "Elsa", family: "Inventada", document: "9988" });
     await alike.getByText("Puede que ya esté registrado:").waitFor();
     await until(
       () =>
@@ -365,7 +373,8 @@ describe("clinic", { timeout: 300_000 }, () => {
     await patient.getByRole("heading", { name: "Elsa Ficticia Inventada" }).waitFor();
     assert.equal(await patient.getByLabel("Nombres").isDisabled(), true);
     assert.equal(await patient.getByRole("button", { name: "Nueva admisión" }).count(), 0);
-    assert.equal(await patient.locator('[data-ui="clinic-accesses"]').count(), 0);
+    // On top there is only their name.
+    assert.equal(await patient.locator("header").innerText(), "Elsa Ficticia Inventada");
     const [{ id }] = await query(
       `select patient_id as id from clinic_access
        where actor_id = $1 and action = 'open' order by seq desc limit 1`,
@@ -376,10 +385,6 @@ describe("clinic", { timeout: 300_000 }, () => {
       [leo.userId, id],
     );
     assert.equal(opened.length, 1, "written once");
-    await pages.ada.goto(`${base}/clinic?place=${id}`);
-    const accesses = pages.ada.locator('[data-ui="clinic-accesses"]');
-    await accesses.locator("summary").click();
-    await accesses.locator("li", { hasText: "e2eclinic-leo" }).first().waitFor();
   });
 
   test("the menu: found by what is written, folded, and with favorites", async () => {

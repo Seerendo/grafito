@@ -25,7 +25,7 @@ import { RequiredForm } from "./RequiredForm";
 import { useCatalog } from "./use-catalog";
 
 /** What a catalogue needs besides itself, to say what its lines are of. */
-export const withCatalog = (kind: CatalogKind): CatalogKind[] => {
+const withCatalog = (kind: CatalogKind): CatalogKind[] => {
   const parent = CATALOG_WITHIN[kind];
   return [
     kind,
@@ -60,9 +60,7 @@ export function Catalogs(tab: InTab) {
   const box = useRef<HTMLDivElement>(null);
   const { required, items, error } = useCatalog(orgId, seen, ["visit"]);
   const wanted = foldText(query.trim());
-  const shown = LISTS.filter((one) =>
-    foldText(`${t(one.name)} ${t(one.about)}`).includes(wanted),
-  );
+  const shown = LISTS.filter((one) => foldText(`${t(one.name)} ${t(one.about)}`).includes(wanted));
   const one = shown.find(({ id }) => id === picked);
   const back = useCallback(() => {
     setOpen(null);

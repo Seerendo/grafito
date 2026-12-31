@@ -20,11 +20,7 @@ type Read = { items: CatalogItem[]; required: string[]; kinds: readonly string[]
  * What is chosen from in a centre, and how one more is made from where it is needed. Only the
  * catalogues that are asked for come, and more of them may be asked for later.
  */
-export function useCatalog(
-  orgId: string,
-  seen = 0,
-  kinds: readonly CatalogKind[] = WORK_CATALOGS,
-) {
+export function useCatalog(orgId: string, seen = 0, kinds: readonly CatalogKind[] = WORK_CATALOGS) {
   const manages = useCan(PERMISSION.clinicManage);
   const [read, setRead] = useState<Read | null>(null);
   const [error, setError] = useState("");

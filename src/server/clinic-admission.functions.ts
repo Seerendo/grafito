@@ -21,10 +21,7 @@ const id = z.string().min(1).max(80);
 const text = (most: number) => z.string().trim().max(most).transform(storableText);
 const line = (most: number) => text(most).default("");
 
-const MORE = PATIENT_FIELDS.filter((one) => !one.core).map(({ key }) => key) as [
-  string,
-  ...string[],
-];
+const MORE = new Set(PATIENT_FIELDS.filter((one) => !one.core).map(({ key }) => key));
 const patientShape = z
   .object({
     id: z.uuid(),
@@ -53,7 +50,10 @@ const patientShape = z
       )
       .max(MOST_CONTACTS)
       .default([]),
-    more: z.partialRecord(z.enum(MORE), text(300)).default({}),
+    more: z
+      .record(z.string(), text(300))
+      .refine((more) => Object.keys(more).every((key) => MORE.has(key)))
+      .default({}),
   })
   .refine(
     (one) =>

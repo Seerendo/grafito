@@ -111,6 +111,7 @@ before(async () => {
       family: "Inventada",
       sex: "unknown",
       born: null,
+      documents: [{ type: "national", number: `${name}1` }],
       sure: true,
     });
   }
@@ -155,7 +156,7 @@ test("the catalogues: what they start with, names and codes once, what is needed
     ["document", "relation", "visit", "service"].map(
       (kind) => start.filter((one: any) => one.kind === kind).length,
     ),
-    [3, 6, 2, 0],
+    [5, 14, 2, 0],
   );
   await bad("ada", "saveClinicCatalog", { orgId: "norte", kind: "room", name: "Uno" }, /rol/);
   await bad("eva", "clinicCatalog", { orgId: "norte" }, /acceso/);

@@ -160,6 +160,7 @@
     "clinic-appointments/saveClinicAppointment",
     "clinic-catalog/clinicCatalog",
     "clinic-catalog/saveClinicCatalog",
+    "clinic-catalog/saveClinicRequired",
     "clinic/clinicAccesses",
     "clinic/clinicPatient",
     "clinic/clinicPatients",

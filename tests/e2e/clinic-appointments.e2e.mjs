@@ -26,6 +26,15 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     page.locator('[data-ui="clinic-tree"]').getByRole("button", { name, exact: true }).click();
   const button = (name, box = tab()) => box.getByRole("button", { name, exact: true });
   const bar = (name) => button(name, tab().locator('[data-ui="module-bar"]:visible')).click();
+  /** One of the tabs inside of a page. */
+  const pane = (name, box = tab()) =>
+    box.locator('[data-ui="panes"]:visible').getByRole("tab", { name, exact: true }).click();
+  /** One of the catalogues, from the list of all of them. */
+  const catalog = async (id) => {
+    const back = tab().getByRole("button", { name: "Volver" });
+    if (await back.isVisible()) await back.click();
+    await tab().locator(`[data-row="${id}"]`).dblclick();
+  };
   const booking = () => page.locator('[data-ui="clinic-booking"]:visible');
   const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
   const shot = async (name) => {
@@ -102,10 +111,31 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
       () => form.getByLabel("Nombres").evaluate((one) => one === document.activeElement),
       "the first that is wrong",
     );
+    await form.getByText("Escribe el número, o marca «Paciente sin identificar».").waitFor();
+    await form.getByLabel("Nombres").fill("Elsa");
+    await form.getByLabel("Apellidos").fill("Inventada");
+    await form.getByLabel("Número").fill("1");
+    await pane("Datos de nacimiento", form);
     await form.getByLabel("Fecha de nacimiento").fill("31/02/1990");
     await form.getByText("Escribe la fecha como día/mes/año.").waitFor();
     await form.getByLabel("Fecha de nacimiento").fill("05031990");
     await form.getByText(/5 de marzo de 1990/).waitFor();
+    await shot("birth-1536");
+    // What is wrong is in another tab: it goes there.
+    await form.getByLabel("Fecha de nacimiento").fill("31/02/1990");
+    await pane("Datos de residencia", form);
+    await shot("home-1536");
+    await button("Guardar", form).click();
+    await until(
+      () =>
+        form.getByLabel("Fecha de nacimiento").evaluate((one) => one === document.activeElement),
+      "in its tab",
+    );
+    await form.getByLabel("Fecha de nacimiento").fill("05/03/1990");
+    // With the arrows, and what was written stays.
+    await form.getByRole("tab", { name: "Datos de nacimiento" }).focus();
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await form.getByLabel("Nombres").inputValue(), "Elsa");
     await form.getByRole("combobox", { name: "Tipo" }).waitFor();
     await shot("form-1536");
     for (const [width, height] of [
@@ -140,7 +170,9 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
 
   test("the catalogues: codes and names once, and what is needed stays", async () => {
     await section("Catálogos");
-    await button("Especialidades").click();
+    await tab().locator('[data-row="document"]').waitFor();
+    await shot("catalogs");
+    await catalog("specialty");
     await button("Nuevo").click();
     await tab().getByLabel("Nombre").fill(LONG);
     await button("Guardar").click();
@@ -153,7 +185,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await tab().getByText("Ya hay uno con ese nombre.").waitFor();
     await button("Cancelar").click();
     await page.getByRole("button", { name: "Salir sin guardar" }).click();
-    await button("Profesionales").click();
+    await catalog("professional");
     await button("Nuevo").click();
     await tab().getByLabel("Nombre").fill("Nadie Inventado");
     await tab().getByRole("combobox", { name: "Especialidad" }).fill("inventada");
@@ -161,6 +193,78 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await shot("professional");
     await button("Guardar").click();
     await rows.getByText("Nadie Inventado").waitFor();
+    // What is taken out is no longer offered, and may come back.
+    await catalog("civil");
+    const viudo = rows.filter({ hasText: "Viudo" });
+    await viudo.click();
+    await bar("Eliminar");
+    await page.getByRole("dialog").getByRole("button", { name: "Eliminar" }).click();
+    await viudo.waitFor({ state: "detached" });
+    await button("Ver eliminados").click();
+    await viudo.getByText("Eliminado").waitFor();
+    await shot("deleted");
+    await viudo.click();
+    await bar("Restaurar");
+    await viudo.getByText("Activo").waitFor();
+    await rows.first().focus();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await until(
+      () =>
+        tab()
+          .locator('[data-row="civil"]')
+          .evaluate((one) => one === document.activeElement),
+      "back to the list, on the one it came from",
+    );
+  });
+
+  test("what a patient must say is chosen, and it is asked for from then on", async () => {
+    await catalog("required");
+    const form = page.locator('[data-ui="clinic-required"]:visible');
+    assert.equal(await form.getByLabel("Nombres").isDisabled(), true);
+    await form.getByLabel("Estado civil").check();
+    await shot("required");
+    await button("Guardar", form).click();
+    await tab().locator('[data-row="required"]').waitFor();
+    await section("Pacientes");
+    await button("Nuevo paciente").click();
+    const patient = page.locator('[data-ui="clinic-patient-form"]:visible');
+    await patient.getByLabel("Nombres").fill("Obdulia");
+    await patient.getByLabel("Apellidos").fill("Obligada");
+    await patient.getByLabel("Número").fill("OB1");
+    await patient.getByRole("combobox", { name: "Estado civil" }).waitFor();
+    await button("Guardar", patient).click();
+    await patient.getByText("Este dato es obligatorio.").waitFor();
+    await shot("missing");
+    await patient.getByRole("combobox", { name: "Estado civil" }).fill("solt");
+    await shot("pick");
+    await page.keyboard.press("Enter");
+    // A canton is of its province.
+    await pane("Datos de nacimiento", patient);
+    assert.equal(await patient.getByRole("combobox", { name: "Cantón" }).isDisabled(), true);
+    await patient.getByRole("combobox", { name: "Provincia" }).fill("pichin");
+    await page.keyboard.press("Enter");
+    await make(patient, "Cantón", "Cantón Inventado");
+    await pane("Datos adicionales", patient);
+    await patient.getByRole("combobox", { name: "Religión" }).waitFor();
+    await shot("extra");
+    await pane("Datos de contacto", patient);
+    await button("Añadir contacto", patient).click();
+    await patient.getByLabel("Nombre", { exact: true }).fill("Alguien Inventado");
+    await button("Guardar", patient).click();
+    const page2 = page.locator('[data-ui="clinic-patient"]:visible');
+    await page2.getByRole("heading", { name: "Obdulia Obligada" }).waitFor();
+    await pane("Datos de nacimiento", page2);
+    await until(
+      async () =>
+        (await page2.getByRole("combobox", { name: "Cantón" }).inputValue()) === "Cantón Inventado",
+      "kept",
+    );
+    await section("Catálogos");
+    await catalog("required");
+    await form.getByLabel("Estado civil").uncheck();
+    await button("Guardar", form).click();
+    await tab().locator('[data-row="required"]').waitFor();
   });
 
   test("an appointment in three steps, with everything made on the way", async () => {
@@ -171,6 +275,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await button("Nuevo paciente", booking()).click();
     const form = page.locator('[data-ui="clinic-patient-form"]:visible');
     assert.equal(await form.getByLabel("Nombres").inputValue(), "Elsa");
+    await form.getByLabel("Número").fill("EF1");
     await button("Guardar", form).click();
     await make(booking(), "Servicio", "Medicina");
     await make(booking(), "Consultorio", "Consultorio 1");
@@ -218,7 +323,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
   test("one that clashes offers other times, and it is changed and cancelled from the bar", async () => {
     // Somebody takes the time while it is being confirmed.
     await button("Nueva cita").click();
-    await booking().locator('[data-ui="clinic-finder"] button').first().click();
+    await booking().locator('[data-ui="clinic-finder"] button').filter({ hasText: "Elsa" }).click();
     await booking()
       .getByLabel("Fecha")
       .fill(await week());
@@ -279,9 +384,11 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await row.getByText("Llegó").waitFor();
     await bar("Ver ficha");
     const patient = page.locator('[data-ui="clinic-patient"]:visible');
+    await pane("Citas", patient);
     await patient.locator('[data-ui="clinic-patient-appointments"]').getByText("Llegó").waitFor();
-    await patient.locator('[data-ui="clinic-visits"]').getByText("En espera").waitFor();
     await shot("patient");
+    await pane("Admisiones", patient);
+    await patient.locator('[data-ui="clinic-visits"]').getByText("En espera").waitFor();
     await section("Pacientes");
     await button("Todos").click();
     await tab().locator('[data-ui="clinic-patients"]').getByText("En espera").waitFor();
@@ -292,7 +399,7 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await tab().locator('[data-ui="clinic-patients"] tbody tr').first().click();
     await section("Citas");
     await button("Nueva cita").click();
-    await booking().locator('[data-ui="clinic-finder"] button').first().click();
+    await booking().locator('[data-ui="clinic-finder"] button').filter({ hasText: "Elsa" }).click();
     await booking().getByLabel("Duración en minutos").fill("45");
     await section("Pacientes");
     assert.equal(await tab().locator("tbody tr").first().getAttribute("aria-selected"), "true");

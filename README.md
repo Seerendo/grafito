@@ -2111,7 +2111,7 @@ The patients of an organization and their arrivals: the first part of a hospital
 1. **Administración → Extensiones** turns on **Salud** and, under it, **Admisión** and **Citas**. They need no service, but `GRAFITO_ENCRYPTION_KEY` has
    to be there. **Keep a copy of it apart from the server: without it, the patients cannot be read again.**
 2. **Usuarios y permisos → Roles → Salud** says who sees patients (**Ver pacientes**), who registers them (**Admisión**), who gives
-   appointments (**Citas**), who sets up the catalogues (**Configurar**) and who sees who opened each patient (**Ver los accesos**). At first, only administrators.
+   appointments (**Citas**), who sets up the catalogues (**Configurar**) and who may see who opened each patient (**Ver los accesos**), which no screen shows yet. At first, only administrators.
 3. The **Salud** icon of the desktop opens the window, with its menu on the left: what is written on top of it finds a line, and the
    star keeps one first. In **Configuración → Catálogos**, make at least one service and, for the appointments, one professional
    with their hours.
@@ -2121,6 +2121,9 @@ The patients of an organization and their arrivals: the first part of a hospital
 - **Citas**: the agenda by day, week or in a list, and an appointment in three steps: who, what and when among the free times, and the
   summary. Two are never given at once to a professional, a room or a patient. A click on one shows what may be done with it: they came,
   did not come, another time or cancel it.
+- **Catálogos** lists every catalogue, and a double click opens it. They begin with the lists of Ecuador. **Datos obligatorios del
+  paciente**, the first one, says what is required besides the identification. What is deleted is no longer offered, and whatever has it
+  keeps it.
 - **A patient is registered once.** A document that somebody has already opens that patient, and one who looks alike is asked about.
   Somebody nobody can identify is registered too.
 - **Search**: the start of a name or document, a date of birth or the number of record.

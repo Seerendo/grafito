@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import { ageOn, patientTerms, searchTerms, validBirth } from "../../src/domain/clinic.ts";
+import {
+  ageOn,
+  patientTerms,
+  readPatientData,
+  searchTerms,
+  validBirth,
+} from "../../src/domain/clinic.ts";
 import { closeDatabase, loadFunctions, person, sql } from "./server-functions.ts";
 
 /**
@@ -149,10 +155,19 @@ test("the same document is the same patient; one who looks alike is asked about"
   });
   const answer = await good("uno", "saveClinicPatient", same);
   assert.deepEqual([answer.id, answer.taken, answer.similar[0].id], ["", true, elsa]);
-  const twin = patient({ given: "ELSA ficticia", family: "Inventada", born: null, documents: [] });
+  const twin = patient({
+    given: "ELSA ficticia",
+    family: "Inventada",
+    born: null,
+    documents: [{ type: "visa", number: "77" }],
+  });
   const asked = await good("ada", "saveClinicPatient", twin);
   assert.deepEqual([asked.id, asked.taken, asked.similar.length], ["", false, 1]);
-  const day = patient({ given: "Elsa", family: "Distinta", documents: [] });
+  const day = patient({
+    given: "Elsa",
+    family: "Distinta",
+    documents: [{ type: "visa", number: "78" }],
+  });
   assert.equal((await good("ada", "saveClinicPatient", day)).similar.length, 1, "same birthday");
   const sure = await good("ada", "saveClinicPatient", { ...twin, given: "Berta", sure: true });
   assert.ok(sure.id);
@@ -191,10 +206,122 @@ test("somebody nobody knows is registered too, and later named", async () => {
     ...data,
     version: 1,
     unidentified: false,
+    documents: [{ type: "passport", number: "N3M0" }],
     given: "Nemo",
     family: "Supuesto",
   });
   assert.deepEqual(await find("nemo"), ["Nemo"]);
+});
+
+test("the catalogues come when they are asked for, and what is taken out stays where it was", async () => {
+  const items = async (...kinds: string[]) =>
+    (await good("uno", "clinicCatalog", { orgId: "norte-uno", kinds })).items;
+  const written = async () =>
+    (await sql<{ kind: string }>`select distinct kind from clinic_catalog order by kind`).map(
+      (one) => one.kind,
+    );
+  assert.equal((await written()).includes("profession"), false, "nothing before it is needed");
+  assert.equal((await items("profession")).length, 66);
+  assert.ok((await written()).includes("profession") && !(await written()).includes("religion"));
+  assert.equal((await items("province")).length, 24);
+  assert.ok((await items("country")).some((one: any) => one.name === "Ecuador"));
+  const put = (data: object) => good("root", "saveClinicCatalog", { orgId: "norte", ...data });
+  const canton = async (name: string, parentId: string) =>
+    (await put({ kind: "canton", name, details: { parentId } })).item;
+  const quito = await canton("Cantón Inventado", "province-17");
+  const same = await canton("Cantón Inventado", "province-01");
+  assert.notEqual(quito.code, same.code, "of another province it may be called the same");
+  const again = { orgId: "norte", kind: "canton", name: "Cantón Inventado" };
+  await bad("root", "saveClinicCatalog", again, /de cuál/);
+  await bad(
+    "root",
+    "saveClinicCatalog",
+    { ...again, details: { parentId: "province-17" } },
+    /ese nombre/,
+  );
+
+  const data = patient({
+    documents: [{ type: "national", number: "CAT-1" }],
+    given: "Rosa",
+    family: "Catalogada",
+    born: "1990-01-01",
+    more: { civil: "civil-02", birthProvince: "province-17", birthCanton: quito.id },
+    contacts: [{ name: "Alguien", relation: "Madre", phone: "1", address: "" }, { name: "" }],
+  });
+  const { id } = await good("ada", "saveClinicPatient", data);
+  await put({ ...quito, active: false });
+  const { patient: seen } = await good("ada", "clinicPatient", { id });
+  assert.deepEqual([seen.more.birthCanton, seen.contacts.length], [quito.id, 1]);
+  const gone = (await items("canton")).find((one: any) => one.id === quito.id);
+  assert.deepEqual([gone.active, gone.name], [false, "Cantón Inventado"]);
+  // It is still theirs when something else is changed.
+  await good("ada", "saveClinicPatient", { ...data, version: 1, given: "Rosalía" });
+  await put({ ...quito, active: true });
+  await bad(
+    "ada",
+    "saveClinicPatient",
+    { ...data, version: 2, more: { civil: "province-17" } },
+    /catálogo/,
+  );
+  await assert.rejects(as("ada", "saveClinicPatient", { ...data, more: { nada: "1" } }));
+  await bad("ada", "saveClinicPatient", { ...data, version: 2, more: { travel: "x" } }, /Revisa/);
+});
+
+test("an institution says what it asks for, and who is there already stays as they are", async () => {
+  const ask = (required: string[]) =>
+    good("root", "saveClinicRequired", { orgId: "norte", required });
+  await bad("ada", "saveClinicRequired", { orgId: "norte", required: [] }, /rol/);
+  await assert.rejects(as("root", "saveClinicRequired", { orgId: "norte", required: ["given"] }));
+  const one = (more: object = {}) =>
+    patient({
+      given: "Obdulia",
+      family: "Obligada",
+      born: "1970-01-01",
+      documents: [{ type: "national", number: "OBL-1" }],
+      ...more,
+    });
+  const before = one();
+  const { id } = await good("ada", "saveClinicPatient", before);
+  await ask(["civil", "contacts", "birthPlace", "repGiven"]);
+  // The other centre of the institution has the same rule, and another institution its own.
+  assert.deepEqual((await good("uno", "clinicCatalog", { orgId: "norte-uno" })).required, [
+    "civil",
+    "birthPlace",
+    "repGiven",
+    "contacts",
+  ]);
+  assert.deepEqual((await good("eva", "clinicCatalog", { orgId: "sur" })).required, []);
+  assert.equal((await good("ada", "clinicPatient", { id })).patient.given, "Obdulia");
+  const change = { ...before, version: 1, phone: "2" };
+  await bad("ada", "saveClinicPatient", change, /obligatorios/);
+  // What makes no sense for them is not asked: they are of the country, and not a child.
+  const whole = {
+    ...change,
+    more: { civil: "civil-01" },
+    contacts: [{ name: "Alguien", relation: "Madre" }],
+  };
+  await good("ada", "saveClinicPatient", whole);
+  await bad(
+    "ada",
+    "saveClinicPatient",
+    { ...whole, version: 2, born: "2025-01-01" },
+    /obligatorios/,
+  );
+  // Nothing is asked of whoever nobody knows.
+  await good("ada", "saveClinicPatient", {
+    ...one({ id: randomUUID(), unidentified: true, given: "", family: "", documents: [] }),
+  });
+  await ask([]);
+  await good("ada", "saveClinicPatient", { ...change, version: 2 });
+  await assert.rejects(as("ada", "saveClinicPatient", one({ documents: [] })), "always identified");
+});
+
+test("what was written before there were tabs is read as it is now", () => {
+  const read = readPatientData(
+    JSON.stringify({ given: "A", contactName: "B", contactRelation: "Madre", contactPhone: "" }),
+  );
+  assert.deepEqual(read.contacts, [{ name: "B", relation: "Madre", phone: "", address: "" }]);
+  assert.deepEqual([read.more, "contactName" in read], [{}, false]);
 });
 
 test("they come, are cared for and go, one step at a time", async () => {
@@ -277,8 +404,8 @@ test("the admissions: those here now or all, found by their patient, a page at a
     (await good("ada", "clinicPatients", { orgId: "norte", order })).patients.map(
       (one: any) => one.number,
     );
-  assert.deepEqual(await numbers("number"), [1, 2, 3]);
-  assert.deepEqual(await numbers("-number"), [3, 2, 1]);
+  assert.deepEqual(await numbers("number"), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(await numbers("-number"), [6, 5, 4, 3, 2, 1]);
   await assert.rejects(numbers("data"));
 });
 

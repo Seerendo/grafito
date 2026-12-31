@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/app/i18n";
 import { useCan } from "@/app/permissions";
 import { FormPage } from "@/components/modules/FormPage";
+import { PaneBody, PaneStrip, type Pane } from "@/components/modules/Panes";
 import { Part, Problem } from "@/components/modules/parts";
 import { useSending } from "@/components/modules/sending";
 import { useUnsaved } from "@/components/modules/tabs";
@@ -29,6 +30,7 @@ export function VisitPage({ id, seen, onOpen, onChanged, onTell }: InTab & { id:
   const registers = useCan(PERMISSION.clinicRegister);
   const [read, setRead] = useState<Read | null>(null);
   const [error, setError] = useState("");
+  const [pane, setPane] = useState("visit");
   const dirty = useRef(false);
   const load = useCallback(async () => {
     const answer = await clinicEncounter({ data: { id } }).catch(() => null);
@@ -60,6 +62,8 @@ export function VisitPage({ id, seen, onOpen, onChanged, onTell }: InTab & { id:
       // Another state of it is another form.
       key={read.events[0]?.seq}
       read={read}
+      pane={pane}
+      onPane={setPane}
       onOpen={onOpen}
       onTell={onUnsaved}
       onAgain={async () => {
@@ -73,11 +77,15 @@ export function VisitPage({ id, seen, onOpen, onChanged, onTell }: InTab & { id:
 
 function VisitForm({
   read: { admission, orgId, events },
+  pane,
+  onPane,
   onOpen,
   onTell,
   onAgain,
 }: {
   read: Read;
+  pane: string;
+  onPane: (pane: string) => void;
   onOpen: (place: string) => void;
   onTell: (change: { dirty: boolean }) => void;
   onAgain: () => Promise<void>;
@@ -96,12 +104,68 @@ function VisitForm({
     [t("Inicio"), admission.startedAt],
     [t("Fin"), admission.endedAt],
   ];
+  const panes: Pane[] = [
+    {
+      id: "visit",
+      name: t("Admisión"),
+      show: () => (
+        <div className="max-w-5xl space-y-4">
+          <Part title={t("Servicio y motivo")}>
+            <fieldset disabled={!going} className="min-w-0">
+              <VisitFields
+                catalog={catalog}
+                had={serviceId}
+                data={data}
+                disabled={!going}
+                onChange={(change) => setData((now) => ({ ...now, ...change }))}
+              />
+            </fieldset>
+          </Part>
+          <Part title={t("Tiempos")}>
+            <Facts
+              of={[
+                ...times.map(([name, at]) => [name, at === null ? "—" : moment(at)] as const),
+                [t("Organización"), admission.centre],
+              ]}
+            />
+          </Part>
+        </div>
+      ),
+    },
+    {
+      id: "patient",
+      name: t("Paciente"),
+      show: () => (
+        <div className="max-w-5xl">
+          <Part title={t("Paciente")}>
+            <Chosen patient={patient} onOpen={() => onOpen(patient.id)} />
+          </Part>
+        </div>
+      ),
+    },
+    {
+      id: "history",
+      name: t("Historial"),
+      show: () => (
+        <div className="max-w-5xl">
+          <Part title={t("Historial")}>
+            <History
+              name="clinic-events"
+              of={events.map((one) => ({
+                ...one,
+                what: t(one.status === "changed" ? "Datos cambiados" : STATUS_NAMES[one.status]),
+              }))}
+            />
+          </Part>
+        </div>
+      ),
+    },
+  ];
   return (
     <FormPage
       name="clinic-visit"
-      over={t("Admisión")}
       title={nameOf(patient)}
-      about={admission.centre}
+      panes={<PaneStrip label={t("Admisión")} panes={panes} current={pane} onChange={onPane} />}
       dirty={dirty}
       error={error || failed || catalog.error}
       aside={
@@ -138,32 +202,7 @@ function VisitForm({
           );
       }}
     >
-      <div className="max-w-5xl space-y-4">
-        <Part title={t("Paciente")}>
-          <Chosen patient={patient} onOpen={() => onOpen(patient.id)} />
-          <Facts of={times.map(([name, at]) => [name, at === null ? "—" : moment(at)])} />
-        </Part>
-        <Part title={t("Servicio y motivo")}>
-          <fieldset disabled={!going} className="min-w-0">
-            <VisitFields
-              catalog={catalog}
-              had={serviceId}
-              data={data}
-              disabled={!going}
-              onChange={(change) => setData((now) => ({ ...now, ...change }))}
-            />
-          </fieldset>
-        </Part>
-        <Part title={t("Historial")}>
-          <History
-            name="clinic-events"
-            of={events.map((one) => ({
-              ...one,
-              what: t(one.status === "changed" ? "Datos cambiados" : STATUS_NAMES[one.status]),
-            }))}
-          />
-        </Part>
-      </div>
+      <PaneBody panes={panes} current={pane} />
     </FormPage>
   );
 }

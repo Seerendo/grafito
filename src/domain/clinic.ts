@@ -59,17 +59,22 @@ export type Patient = PatientData & {
 };
 /** What was kept, with what there was not when it was written. */
 export function readPatientData(text: string): PatientData {
-  const { contactName, contactRelation, contactPhone, ...data } = JSON.parse(text) as PatientData & {
+  const { contactName, contactRelation, contactPhone, ...data } = JSON.parse(
+    text,
+  ) as PatientData & {
     contactName?: string;
     contactRelation?: string;
     contactPhone?: string;
   };
-  const old = { name: contactName ?? "", relation: contactRelation ?? "", phone: contactPhone ?? "" };
+  const old = {
+    name: contactName ?? "",
+    relation: contactRelation ?? "",
+    phone: contactPhone ?? "",
+  };
   return {
     ...data,
     contacts:
-      data.contacts ??
-      (old.name || old.relation || old.phone ? [{ ...old, address: "" }] : []),
+      data.contacts ?? (old.name || old.relation || old.phone ? [{ ...old, address: "" }] : []),
     more: data.more ?? {},
   };
 }

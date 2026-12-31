@@ -48,7 +48,11 @@ export const PATIENT_COLUMNS: Column<Patient>[] = [
     id: "contact",
     name: "A quién avisar",
     cell: (one) =>
-      [one.contactName, one.contactRelation, one.contactPhone].filter(Boolean).join(" · "),
+      one.contacts
+        .slice(0, 1)
+        .flatMap(({ name, relation, phone }) => [name, t(relation), phone])
+        .filter(Boolean)
+        .join(" · "),
     extra: true,
     long: true,
   },

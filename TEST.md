@@ -4560,3 +4560,13 @@ Inventario, the first module made only with the registry.
 | In the browser: an appointment in three steps with everything made on the way, one taken while it is confirmed, the bar, the keyboard, Escape by level, the focus back, a long name, 360, 768, 1440 and 1536×816 (`clinic-appointments.e2e.mjs`, 8)     | ✅     |
 | Making something from a choice took the focus back although whoever writes was already in another field                                                                                                                                                 | ✅     |
 | The rest of Salud with the new forms and tables (`clinic.e2e.mjs`, 12)                                                                                                                                                                                  | ✅     |
+
+### Round 245: the tabs of a patient, the catalogues and what is required
+
+| Test                                                                                                                                                                                                        | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Catalogues written when they are asked for, two cantons called the same, one that is deleted kept by whoever has it (`clinic.test.ts`)                                                                      | ✅     |
+| What is required: only what makes sense for them, nothing of somebody unidentified, and the patients there were as they were (`clinic.test.ts`)                                                             | ✅     |
+| Patients written before there were tabs, with their contact (`clinic.test.ts`)                                                                                                                              | ✅     |
+| In the browser: the tabs with the arrows, what is wrong in another tab, deleted and restored, a canton of its province, what is required asked for (`clinic-appointments.e2e.mjs`, 9; `clinic.e2e.mjs`, 12) | ✅     |
+| What is pointed at in the lists of Grafito had corners of its own, and not those of the theme                                                                                                               | ✅     |
