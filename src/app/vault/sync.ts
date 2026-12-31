@@ -1,6 +1,7 @@
 import { can } from "@/app/permissions";
 import { isLive } from "@/app/presence";
 import { mergeLive } from "@/domain/vault/live";
+import { collectPull } from "@/domain/vault/pull-pages";
 import { pushBatches, type VaultChangeSet as Changes } from "@/domain/vault/sync-batches";
 import type { Document, Portfolio } from "@/domain/vault/types";
 import { PERMISSION } from "@/domain/permissions";
@@ -228,8 +229,11 @@ async function syncOnce(userId: string): Promise<Omit<SyncResult, "ms"> | null> 
   const mark = meta?.mark ?? startMark(meta?.rev ?? 0);
   const since = incomplete ? 0 : Math.min(mark.rev, meta?.rev ?? 0);
   const askedAt = Date.now();
-  const pulled = await pullVault({ data: { since } });
-  if (useVault.getState().owner !== userId) return null;
+  const pulled = await collectPull(
+    (page) => pullVault({ data: { since, page } }),
+    () => useVault.getState().owner === userId && useVault.getState().hydrated,
+  );
+  if (!pulled) return null;
   const deletedHere = pendingDeletes(userId);
   const notDeletedHere = <T extends { id: string }>(items: T[], gone: Record<string, number>) =>
     items.filter((item) => !(item.id in gone));

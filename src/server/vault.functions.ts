@@ -10,6 +10,7 @@ import {
   ensureImportFolder,
   MAX_CONTENT,
   pullChanges,
+  pullChangesPage,
   pushChanges,
   registerImportedDoc,
   VaultError,
@@ -286,11 +287,25 @@ export const reportImport = createServerFn({ method: "POST" })
 
 export const pullVault = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => z.object({ since: z.number().int().min(0) }).parse(input))
+  .validator((input: unknown) =>
+    z
+      .object({
+        since: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        page: z
+          .object({
+            docs: z.union([id, z.null(), z.literal(false)]),
+            portfolios: z.union([id, z.null(), z.literal(false)]),
+          })
+          .optional(),
+      })
+      .parse(input),
+  )
   .handler(async ({ context, data }) => {
     const started = performance.now();
     const sql = await requireLease(context.userId);
-    const pulled = await pullChanges(sql, context.userId, data.since);
+    const pulled = data.page
+      ? await pullChangesPage(sql, context.userId, data.since, data.page)
+      : await pullChanges(sql, context.userId, data.since);
     const items =
       pulled.docs.length +
       pulled.deletedDocs.length +
