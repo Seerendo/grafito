@@ -895,7 +895,7 @@ describe("modules", { timeout: 1_800_000 }, () => {
         assert.ok(!places.includes(name), places.join());
       // The administration opens, where they are turned on.
       await openAdmin(hers, "Extensiones");
-      assert.equal(await until(() => hers.locator("[data-extension]").count(), "extensions"), 23);
+      assert.equal(await until(() => hers.locator("[data-extension]").count(), "extensions"), 24);
     } finally {
       await query("update app_plugin set enabled = true");
       for (const context of visits) await context.close();

@@ -2,6 +2,7 @@ import {
   documentKey,
   fullName,
   patientTerms,
+  readPatientData,
   searchTerms,
   type ClinicAccess,
   type EncounterStatus,
@@ -9,10 +10,11 @@ import {
   type PatientData,
   type PatientOrder,
 } from "@/domain/clinic";
+import { missingIn, PATIENT_FIELDS, saidOf, validSaid } from "@/domain/clinic-fields";
 import { foldText } from "@/domain/search-text";
 import { PERMISSION } from "@/domain/permissions";
 import type { Sql } from "@/lib/db";
-import { catalogOf } from "./catalog";
+import { catalogOf, requiredOf } from "./catalog";
 import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./door";
 import type { ClinicContext } from "./door";
 import { digester, newKey, openKey, seal, sealKey, unseal, type PatientKey } from "./seal";
@@ -32,7 +34,7 @@ export type PatientRow = {
 };
 type Row = PatientRow;
 export const patientOf = (row: Row): Patient => {
-  const data = JSON.parse(unseal(openKey(row.id, row.key), "data", row.data)) as PatientData;
+  const data = readPatientData(unseal(openKey(row.id, row.key), "data", row.data));
   return {
     ...data,
     id: row.id,
@@ -166,9 +168,7 @@ export async function savePatient(
   const { institution } = await requireCentre(context, orgId, "salud-admision");
   const digest = await digester(sql, institution);
   // The same one written twice in a form is one.
-  const types = (await catalogOf(sql, { id: orgId, institution })).filter(
-    (one) => one.kind === "document",
-  );
+  const types = await catalogOf(sql, { id: orgId, institution }, ["document"]);
   const documents = given.documents
     .filter(
       (one, index, all) =>
@@ -181,7 +181,14 @@ export async function savePatient(
       if (!known) throw new ClinicError("Elige un tipo de documento que esté en uso.");
       return { type, number, name: known.name, code: known.code };
     });
-  const data: PatientData = { ...given, documents };
+  const more = Object.fromEntries(Object.entries(given.more).filter(([, said]) => said));
+  const contacts = given.contacts.filter((one) => one.name || one.phone);
+  const data: PatientData = { ...given, documents, contacts, more };
+  const wrong = PATIENT_FIELDS.find((field) => !validSaid(field, saidOf(data, field)));
+  if (wrong) throw new ClinicError(`Revisa este dato: ${wrong.label}.`);
+  if (missingIn(data, await requiredOf(sql, institution)).length)
+    throw new ClinicError("Faltan datos obligatorios.");
+  await requireChoices(sql, institution, more);
   const papers = documents.map((one) => digest(`d:${one.type}:${documentKey(one.number)}`));
   const text = JSON.stringify(data);
   const now = Date.now();
@@ -257,6 +264,18 @@ export async function savePatient(
   }
 }
 
+/** What says that it is of a catalogue is there; one that is out of use stays where it was. */
+async function requireChoices(sql: Sql, institution: string, more: Record<string, string>) {
+  const chosen = PATIENT_FIELDS.filter((field) => field.catalog && more[field.key]);
+  if (!chosen.length) return;
+  const rows = await sql<{ id: string; kind: string }>`
+    select id, kind from clinic_catalog where org_id = ${institution}
+      and id = any(string_to_array(${lines(chosen.map(({ key }) => more[key]!))}, E'\\n'))`;
+  const there = new Set(rows.map(({ id, kind }) => `${kind} ${id}`));
+  if (chosen.some(({ key, catalog }) => !there.has(`${catalog} ${more[key]}`)))
+    throw new ClinicError("Elige algo que esté en el catálogo.");
+}
+
 const same = (one: string, other: string) => documentKey(one) === documentKey(other);
 
 /** Who may be the same person: the same name, or part of it and the same day of birth. */
@@ -266,7 +285,6 @@ async function alike(
   data: PatientData,
   digest: (term: string) => string,
 ): Promise<Patient[]> {
-  if (data.unidentified) return [];
   const names = patientTerms({ ...data, documents: [], born: null }).filter((one) =>
     one.startsWith("w:"),
   );

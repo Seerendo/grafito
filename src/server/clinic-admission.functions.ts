@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { ENCOUNTER_KINDS, SEXES, validBirth } from "@/domain/clinic";
+import { documentKey, ENCOUNTER_KINDS, SEXES, validBirth } from "@/domain/clinic";
+import { MOST_CONTACTS, PATIENT_FIELDS } from "@/domain/clinic-fields";
 import { storableText } from "@/domain/storable";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { clinicDoor } from "@/server/clinic/door";
@@ -20,6 +21,10 @@ const id = z.string().min(1).max(80);
 const text = (most: number) => z.string().trim().max(most).transform(storableText);
 const line = (most: number) => text(most).default("");
 
+const MORE = PATIENT_FIELDS.filter((one) => !one.core).map(({ key }) => key) as [
+  string,
+  ...string[],
+];
 const patientShape = z
   .object({
     id: z.uuid(),
@@ -42,11 +47,19 @@ const patientShape = z
     phone: line(60),
     email: line(160),
     address: line(300),
-    contactName: line(160),
-    contactRelation: line(60),
-    contactPhone: line(60),
+    contacts: z
+      .array(
+        z.object({ name: line(160), relation: line(120), phone: line(60), address: line(300) }),
+      )
+      .max(MOST_CONTACTS)
+      .default([]),
+    more: z.partialRecord(z.enum(MORE), text(300)).default({}),
   })
-  .refine((one) => one.unidentified || (one.given && one.family));
+  .refine(
+    (one) =>
+      one.unidentified ||
+      (one.given && one.family && one.documents.some(({ number }) => documentKey(number))),
+  );
 export const saveClinicPatient = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => patientShape.parse(input))

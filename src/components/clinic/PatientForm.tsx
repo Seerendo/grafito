@@ -157,220 +157,36 @@ export function PatientEditor({
   const wrong = tried ? found : {};
   const papers = catalog.choices("document");
   const relations = catalog.choices("relation");
-  const text = (key: "given" | "family" | "phone" | "email" | "address" | "contactPhone") => ({
-    value: data[key],
-    onChange: (value: string) => set({ [key]: value }),
-    error: wrong[key],
-  });
-  const check = "flex min-h-11 items-center gap-3 text-sm";
-  const pair = "grid items-start gap-x-4 gap-y-3 @2xl:grid-cols-2";
-  const fields = (
-    <div ref={box}>
-      {similar.length ? (
-        <div
-          ref={(box) => box?.scrollIntoView({ block: "nearest" })}
-          role="alert"
-          data-ui="clinic-similar"
-          className="mb-4 max-w-5xl space-y-2"
-        >
-          <p className="text-sm text-danger">
-            {taken
-              ? t("Ese documento ya es de este paciente:")
-              : t("Puede que ya esté registrado:")}
-          </p>
-          <ul className={LIST}>
-            {similar.map((one) => (
-              <li key={one.id}>
-                <button
-                  type="button"
-                  onClick={() => onSaved(one.id)}
-                  className="w-full px-4 py-3 text-left text-sm hover:bg-elevated"
-                >
-                  <span className="block font-medium [overflow-wrap:anywhere]">{nameOf(one)}</span>
-                  <span className="text-xs text-muted">
-                    {t("N.º {0}", { 0: one.number })} · {aboutOf(one)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <fieldset key={turn} disabled={locked} className="max-w-5xl min-w-0 space-y-4">
-        <Part title={t("Identificación")}>
-          <div className={pair}>
-            <TextInput
-              label={t("Nombres")}
-              required={!data.unidentified}
-              most={120}
-              autoFocus={!patient}
-              {...text("given")}
-            />
-            <TextInput
-              label={t("Apellidos")}
-              required={!data.unidentified}
-              most={120}
-              {...text("family")}
-            />
-            <DayInput
-              label={t("Fecha de nacimiento")}
-              value={badDay ? null : (data.born ?? "")}
-              onChange={(born) => {
-                setBadDay(born === null);
-                set({ born: born || null });
-              }}
-              about={data.born && validBirth(data.born, today()) ? ageText(data) : undefined}
-              error={wrong.born}
-            />
-            <Field label={t("Sexo")}>
-              <Select value={data.sex} onChange={(sex) => set({ sex: sex as Sex })}>
-                {SEXES.map((sex) => (
-                  <option key={sex} value={sex}>
-                    {t(SEX_NAMES[sex])}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <label className={check}>
-              <input
-                type="checkbox"
-                checked={data.bornAbout}
-                onChange={(event) => set({ bornAbout: event.target.checked })}
-              />
-              {t("La fecha es aproximada")}
-            </label>
-            <label className={check}>
-              <input
-                type="checkbox"
-                checked={data.unidentified}
-                onChange={(event) => set({ unidentified: event.target.checked })}
-              />
-              {t("Paciente sin identificar")}
-            </label>
-          </div>
-        </Part>
-        <Part title={t("Documentos")}>
-          {data.documents.map((one, index) => {
-            const known = papers?.some((paper) => paper.id === one.type);
-            return (
-              <div key={index} className={pair}>
-                <Pick
-                  label={t("Tipo")}
-                  choices={
-                    known ? papers : [...(papers ?? []), { id: one.type, name: documentName(one) }]
-                  }
-                  value={one.type}
-                  onChange={(type) => paper(index, { type, name: undefined, code: undefined })}
-                  onMake={catalog.make("document")}
-                  disabled={locked}
-                />
-                <div className="flex items-end gap-2">
-                  <div className="min-w-0 flex-1">
-                    <TextInput
-                      label={t("Número")}
-                      value={one.number}
-                      onChange={(number) => paper(index, { number })}
-                      most={40}
-                    />
-                  </div>
-                  {data.documents.length > 1 && !locked ? (
-                    <button
-                      type="button"
-                      aria-label={t("Quitar documento")}
-                      title={t("Quitar documento")}
-                      onClick={() =>
-                        set({ documents: data.documents.filter((_, at) => at !== index) })
-                      }
-                      className="grid size-11 shrink-0 place-items-center text-muted hover:text-fg"
-                    >
-                      <X className="size-4" aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            );
-          })}
-          {data.documents.length < 5 && !locked ? (
-            <button
-              type="button"
-              onClick={() =>
-                set({
-                  documents: [
-                    ...data.documents,
-                    {
-                      type:
-                        papers?.find(
-                          (paper) => !data.documents.some((one) => one.type === paper.id),
-                        )?.id ?? "other",
-                      number: "",
-                    },
-                  ],
-                })
-              }
-              className={PLAIN}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              {t("Añadir documento")}
-            </button>
+  const writing: Writing = {
+    data,
+    set,
+    badDays,
+    setBadDay: (key, bad) =>
+      setBadDays((had) => [...had.filter((one) => one !== key), ...(bad ? [key] : [])]),
+    wrong,
+    catalog,
+    locked,
+  };
+  const panes: Pane[] = [
+    ...PATIENT_PANES.map(({ id, name, parts }) => ({
+      id,
+      name: t(name),
+      wrong: Object.keys(wrong).some((key) => paneOf(key) === id),
+      show: () => (
+        <fieldset key={turn} disabled={locked} className="max-w-5xl min-w-0 space-y-4">
+          {id === "personal" ? (
+            <Identity {...writing} patient={patient} papers={papers} />
           ) : null}
-        </Part>
-        <Part
-          title={t("Contacto")}
-          folds={!data.phone && !data.email && !data.address && !wrong.email}
-        >
-          <div className={pair}>
-            <TextInput label={t("Teléfono")} inputMode="tel" most={60} {...text("phone")} />
-            <TextInput
-              label={t("Correo electrónico")}
-              inputMode="email"
-              most={160}
-              {...text("email")}
-            />
-            <div className="@2xl:col-span-2">
-              <TextInput label={t("Dirección")} most={300} {...text("address")} />
-            </div>
-          </div>
-        </Part>
-        <Part
-          title={t("A quién avisar")}
-          folds={!data.contactName && !data.contactRelation && !data.contactPhone}
-        >
-          <div className={pair}>
-            <div className="@2xl:col-span-2">
-              <TextInput
-                label={t("Nombre")}
-                value={data.contactName}
-                onChange={(contactName) => set({ contactName })}
-                most={160}
-              />
-            </div>
-            <Pick
-              label={t("Parentesco")}
-              // It is kept by its name: what was written before is one more.
-              choices={[
-                ...(relations ?? []).map(({ name }) => ({ id: name, name })),
-                ...(data.contactRelation &&
-                !relations?.some((one) => one.name === data.contactRelation)
-                  ? [{ id: data.contactRelation, name: data.contactRelation }]
-                  : []),
-              ]}
-              value={data.contactRelation}
-              onChange={(contactRelation) => set({ contactRelation })}
-              none={t("Sin indicar")}
-              onMake={named(catalog.make("relation"))}
-              disabled={locked}
-            />
-            <TextInput
-              label={t("Su teléfono")}
-              inputMode="tel"
-              most={60}
-              {...text("contactPhone")}
-            />
-          </div>
-        </Part>
-      </fieldset>
-    </div>
-  );
+          {id === "contacts" ? (
+            <PatientContacts {...writing} />
+          ) : (
+            <PatientParts {...writing} parts={parts} />
+          )}
+        </fieldset>
+      ),
+    })),
+    ...(more ?? []),
+  ];
   return (
     <FormPage
       name="clinic-patient-form"

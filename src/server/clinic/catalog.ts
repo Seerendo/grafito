@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 import {
-  CATALOG_START,
+  CATALOG_WITHIN,
   SHARED_CATALOGS,
   validHours,
   validZone,
   type CatalogDetails,
   type CatalogItem,
   type CatalogKind,
+  WORK_CATALOGS,
 } from "@/domain/clinic-agenda";
+import { REQUIRABLE } from "@/domain/clinic-fields";
 import { PERMISSION } from "@/domain/permissions";
 import { foldText } from "@/domain/search-text";
 import type { Sql } from "@/lib/db";
@@ -15,48 +17,63 @@ import { logActivity } from "@/server/audit";
 import { ClinicError, requireCentre, requireKey, type ClinicContext } from "./door";
 
 /** What a centre chooses from: its services, and the lists of `clinic_catalog`. */
-type Row = Omit<CatalogItem, "details"> & { details: string };
-const itemOf = (row: Row): CatalogItem => ({
+type Row = Omit<CatalogItem, "details"> & { details: string; parent: string };
+const itemOf = ({ parent, ...row }: Row): CatalogItem => ({
   ...row,
   active: Boolean(row.active),
-  details: JSON.parse(row.details) as CatalogDetails,
+  details: {
+    ...(JSON.parse(row.details) as CatalogDetails),
+    ...(parent ? { parentId: parent } : {}),
+  },
 });
 
 const ownerOf = (kind: CatalogKind, centre: { id: string; institution: string }) =>
   SHARED_CATALOGS.includes(kind) ? centre.institution : centre.id;
 
-/** What it starts with, the first time it is asked for. */
+/** What each of them starts with, written the first time it is asked for. */
 async function begin(sql: Sql, org: string, kinds: readonly CatalogKind[]): Promise<void> {
-  for (const kind of kinds) {
-    const start = CATALOG_START[kind];
-    if (!start) continue;
-    const [had] = await sql`
-      select 1 from clinic_catalog where org_id = ${org} and kind = ${kind} limit 1`;
-    if (had) continue;
-    for (const { id, code, name, minutes } of start)
-      await sql`insert into clinic_catalog (org_id, id, kind, code, name, details, created_at)
-        values (${org}, ${id}, ${kind}, ${code}, ${name},
-          ${JSON.stringify(minutes ? { minutes } : {})}, ${Date.now()}::bigint)
-        on conflict do nothing`;
-  }
+  const rows = await sql<{ kind: CatalogKind }>`
+    select distinct kind from clinic_catalog where org_id = ${org}
+      and kind = any(string_to_array(${kinds.join()}, ','))`;
+  const missing = kinds.filter((kind) => !rows.some((one) => one.kind === kind));
+  if (!missing.length) return;
+  const { CATALOG_START } = await import("./catalog-start");
+  const start = missing.flatMap((kind) =>
+    (CATALOG_START[kind]?.() ?? []).map(({ id, code, name, minutes }) => ({
+      id,
+      kind,
+      code,
+      name,
+      details: JSON.stringify(minutes ? { minutes } : {}),
+    })),
+  );
+  if (start.length)
+    await sql`insert into clinic_catalog (org_id, id, kind, code, name, details, created_at)
+      select ${org}, id, kind, code, name, details, ${Date.now()}::bigint
+      from json_to_recordset(${JSON.stringify(start)}::json)
+        as line (id text, kind text, code text, name text, details text)
+      on conflict do nothing`;
 }
 
-/** Of a centre and its institution, everything there is to choose, in use or not. */
+/** Of a centre and its institution, what there is to choose in some catalogues, in use or not. */
 export async function catalogOf(
   sql: Sql,
   centre: { id: string; institution: string },
+  kinds: readonly CatalogKind[] = WORK_CATALOGS,
 ): Promise<CatalogItem[]> {
-  await begin(sql, centre.id, ["visit"]);
-  await begin(sql, centre.institution, SHARED_CATALOGS);
+  const shared = kinds.filter((kind) => SHARED_CATALOGS.includes(kind));
+  const own = kinds.filter((kind) => !SHARED_CATALOGS.includes(kind) && kind !== "service");
+  if (own.length) await begin(sql, centre.id, own);
+  if (shared.length) await begin(sql, centre.institution, shared);
   const rows = await sql<Row>`
     select id, 'service' as kind, code, name, not archived as active,
       case when specialty_id is null then '{}'
-        else json_build_object('specialtyId', specialty_id)::text end as details
-    from clinic_service where org_id = ${centre.id}
+        else json_build_object('specialtyId', specialty_id)::text end as details, '' as parent
+    from clinic_service where org_id = ${centre.id} and ${kinds.includes("service")}
     union all
-    select id, kind, code, name, active, details from clinic_catalog
-    where (org_id = ${centre.id} and kind not in ('document', 'relation'))
-      or (org_id = ${centre.institution} and kind in ('document', 'relation'))`;
+    select id, kind, code, name, active, details, parent_id as parent from clinic_catalog
+    where (org_id = ${centre.id} and kind = any(string_to_array(${own.join()}, ',')))
+      or (org_id = ${centre.institution} and kind = any(string_to_array(${shared.join()}, ',')))`;
   return rows
     .map(itemOf)
     .sort((one, other) =>
@@ -64,9 +81,46 @@ export async function catalogOf(
     );
 }
 
-export async function readCatalog(context: ClinicContext, orgId: string) {
+export async function readCatalog(
+  context: ClinicContext,
+  { orgId, kinds }: { orgId: string; kinds?: readonly CatalogKind[] },
+) {
   const centre = await requireCentre(context, orgId);
-  return { items: await catalogOf(context.sql, centre) };
+  return {
+    items: await catalogOf(context.sql, centre, kinds),
+    required: await requiredOf(context.sql, centre.institution),
+  };
+}
+
+/** What an institution asks of every patient, besides their identification. */
+export async function requiredOf(sql: Sql, institution: string): Promise<string[]> {
+  const [row] = await sql<{ fields: string }>`
+    select required_fields as fields from clinic_institution where org_id = ${institution}`;
+  return row ? (JSON.parse(row.fields) as string[]) : [];
+}
+
+/**
+ * The patients there are stay as they are, and nothing of the database changes with it: what is
+ * missing is asked for the next time somebody saves them.
+ */
+export async function saveRequired(
+  context: ClinicContext,
+  { orgId, required }: { orgId: string; required: readonly string[] },
+) {
+  requireKey(context, PERMISSION.clinicManage);
+  const { sql, actor } = context;
+  const { institution } = await requireCentre(context, orgId);
+  const fields = JSON.stringify(REQUIRABLE.filter((key) => required.includes(key)));
+  await sql`insert into clinic_institution (org_id, required_fields)
+    values (${institution}, ${fields})
+    on conflict (org_id) do update set required_fields = excluded.required_fields`;
+  await logActivity(sql, {
+    actorId: actor.id,
+    actorName: actor.name,
+    area: "Salud",
+    message: "Cambió qué datos de un paciente son obligatorios",
+  });
+  return { required: JSON.parse(fields) as string[] };
 }
 
 export type CatalogInput = {
@@ -88,18 +142,25 @@ export async function saveCatalogItem(context: ClinicContext, input: CatalogInpu
   const { sql, actor } = context;
   const { kind, name, active } = input;
   const org = ownerOf(kind, centre);
-  const all = (await catalogOf(sql, centre)).filter((one) => one.kind === kind);
+  const all = await catalogOf(sql, centre, [kind]);
   const had = input.id ? all.find((one) => one.id === input.id) : undefined;
   if (input.id && !had) throw new ClinicError("Eso ya no está en el catálogo.");
   const id = had?.id ?? randomUUID();
   const others = all.filter((one) => one.id !== id);
   const same = (one: string, other: string) => foldText(one) === foldText(other);
-  if (others.some((one) => same(one.name, name)))
+  const { parentId = "", ...details } = await cleaned(
+    sql,
+    org,
+    kind,
+    input.details,
+    had?.details ?? {},
+  );
+  // Two parishes of different cantons may be called the same.
+  if (others.some((one) => same(one.name, name) && (one.details.parentId ?? "") === parentId))
     throw new ClinicError("Ya hay uno con ese nombre.");
   const code = input.code || had?.code || newCode(name, others);
   if (others.some((one) => same(one.code, code)))
     throw new ClinicError("Ya hay uno con ese código.");
-  const details = await cleaned(sql, org, kind, input.details, had?.details ?? {});
   try {
     await sql.transaction(async (tx) => {
       if (had?.active && !active) await requireUnused(tx, org, kind, id);
@@ -113,11 +174,11 @@ export async function saveCatalogItem(context: ClinicContext, input: CatalogInpu
             where clinic_service.org_id = excluded.org_id`;
       else
         await tx`
-          insert into clinic_catalog (org_id, id, kind, code, name, active, details, created_at)
+          insert into clinic_catalog (org_id, id, kind, code, name, active, details, parent_id, created_at)
           values (${org}, ${id}, ${kind}, ${code}, ${name}, ${active}, ${JSON.stringify(details)},
-            ${Date.now()}::bigint)
+            ${parentId}, ${Date.now()}::bigint)
           on conflict (org_id, id) do update set code = excluded.code, name = excluded.name,
-            active = excluded.active, details = excluded.details
+            active = excluded.active, details = excluded.details, parent_id = excluded.parent_id
             where clinic_catalog.kind = excluded.kind`;
     });
   } catch (error) {
@@ -129,9 +190,18 @@ export async function saveCatalogItem(context: ClinicContext, input: CatalogInpu
     actorId: actor.id,
     actorName: actor.name,
     area: "Salud",
-    message: `Guardó en el catálogo ${had && had.name !== name ? `${had.name} como ` : ""}${name} (${code})${active ? "" : ", fuera de uso"}`,
+    message: `Guardó en el catálogo ${had && had.name !== name ? `${had.name} como ` : ""}${name} (${code})${active ? "" : ", eliminado"}`,
   });
-  return { item: { id, kind, code, name, active, details } satisfies CatalogItem };
+  return {
+    item: {
+      id,
+      kind,
+      code,
+      name,
+      active,
+      details: { ...details, ...(parentId ? { parentId } : {}) },
+    } satisfies CatalogItem,
+  };
 }
 
 /** Three letters of the name, with a number if they are taken. */
@@ -152,6 +222,14 @@ async function cleaned(
   had: CatalogDetails,
 ): Promise<CatalogDetails> {
   const details: CatalogDetails = {};
+  const within = CATALOG_WITHIN[kind];
+  if (within) {
+    const [row] = await sql`
+      select 1 from clinic_catalog
+      where org_id = ${org} and id = ${given.parentId ?? ""} and kind = ${within}`;
+    if (!row) throw new ClinicError("Elige de cuál es.");
+    details.parentId = given.parentId;
+  }
   if ((kind === "service" || kind === "professional") && given.specialtyId) {
     const [row] = await sql<{ active: boolean }>`
       select active from clinic_catalog
@@ -185,7 +263,8 @@ async function requireUnused(tx: Sql, org: string, kind: CatalogKind, id: string
     if (used) throw new ClinicError("Todavía hay servicios o profesionales de esa especialidad.");
     return;
   }
-  if (kind === "document" || kind === "relation") return;
+  // What is of a patient is sealed: nobody can tell who has it, and whoever does keeps it.
+  if (SHARED_CATALOGS.includes(kind)) return;
   if (kind === "service") {
     const [busy] = await tx`
       select 1 from clinic_encounter where service_id = ${id}

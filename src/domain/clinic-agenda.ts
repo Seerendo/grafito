@@ -2,54 +2,63 @@ import type { Patient } from "./clinic.ts";
 
 /** Citas: when each professional works, and the times that are free (docs/HIS-DESIGN.md). */
 
-export const CATALOGS = [
-  "service",
-  "specialty",
-  "professional",
-  "room",
-  "visit",
-  "document",
-  "relation",
+/** What is chosen from in Salud: its key, what it is called and what it is for. */
+const LISTS = [
+  ["service", "Servicios", "Lo que atiende el centro."],
+  ["specialty", "Especialidades", "Las de los servicios y los profesionales."],
+  ["professional", "Profesionales", "Quién atiende, qué servicios y en qué horario."],
+  ["room", "Consultorios", "Dónde se atiende."],
+  ["visit", "Tipos de cita", "Para qué es una cita y cuánto dura."],
+  ["document", "Tipos de documento", "Con qué se identifica un paciente."],
+  ["relation", "Parentescos", "Qué es del paciente un contacto o su representante."],
+  ["civil", "Estados civiles", "El estado civil del paciente o de su representante."],
+  ["prefix", "Prefijos", "El tratamiento, delante del nombre."],
+  ["suffix", "Sufijos", "El título, detrás del nombre."],
+  ["nationality", "Nacionalidades", "La nacionalidad de una persona."],
+  ["country", "Países", "El país donde vive el paciente."],
+  ["province", "Provincias", "De nacimiento, de residencia y de adscripción."],
+  ["canton", "Cantones", "Los de cada provincia."],
+  ["parish", "Parroquias", "Las de cada cantón."],
+  ["stay", "Motivos de residencia", "Por qué vive en el país quien es de otro."],
+  ["ethnicity", "Autoidentificación étnica", "Cómo se identifica el paciente."],
+  ["people", "Nacionalidades étnicas", "La de quien se identifica como indígena."],
+  ["kichwa", "Pueblos kichwa", "El pueblo de quien es de nacionalidad kichwa."],
+  ["schooling", "Niveles de educación", "Hasta dónde ha estudiado."],
+  ["schooled", "Estados del nivel de educación", "Si ese nivel se cursa o se terminó."],
+  ["occupation", "Ocupaciones", "A qué se dedica."],
+  ["profession", "Profesiones", "El título profesional."],
+  ["employer", "Tipos de empresa", "La empresa donde trabaja."],
+  ["insurance", "Seguros de salud", "La cobertura de salud del paciente."],
+  ["language", "Idiomas", "Los que habla el paciente."],
+  ["religion", "Religiones", "La religión del paciente."],
+  ["benefit", "Tipos de bono", "La ayuda social que recibe."],
+  ["ascription", "Tipos de adscripción", "Por qué le corresponde un establecimiento."],
+  ["transport", "Medios de transporte", "Cómo llega al establecimiento."],
+  ["facility", "Establecimientos de salud", "Donde se adscribe el paciente."],
 ] as const;
-export type CatalogKind = (typeof CATALOGS)[number];
-export const CATALOG_NAMES: Record<CatalogKind, string> = {
-  service: "Servicios",
-  specialty: "Especialidades",
-  professional: "Profesionales",
-  room: "Consultorios",
-  visit: "Tipos de cita",
-  document: "Tipos de documento",
-  relation: "Parentescos",
-};
+export type CatalogKind = (typeof LISTS)[number][0];
+export const CATALOGS = LISTS.map(([id]) => id) as [CatalogKind, ...CatalogKind[]];
+export const CATALOG_NAMES = Object.fromEntries(
+  LISTS.map(([id, name]) => [id, name]),
+) as Record<CatalogKind, string>;
+export const CATALOG_ABOUT = Object.fromEntries(
+  LISTS.map(([id, , about]) => [id, about]),
+) as Record<CatalogKind, string>;
+/** What the work of a centre needs: the rest is of a patient, and only asked for by their form. */
+export const WORK_CATALOGS: readonly CatalogKind[] = CATALOGS.slice(0, 7);
 /** Those that say something of a patient: the centres of an institution share them. */
-export const SHARED_CATALOGS: readonly CatalogKind[] = ["document", "relation"];
-
-/** What each centre starts with; it may be renamed and put out of use. */
-export const CATALOG_START: Partial<
-  Record<CatalogKind, readonly { id: string; code: string; name: string; minutes?: number }[]>
-> = {
-  document: [
-    { id: "national", code: "DN", name: "Documento nacional" },
-    { id: "passport", code: "PAS", name: "Pasaporte" },
-    { id: "other", code: "OTR", name: "Otro documento" },
-  ],
-  relation: [
-    { id: "mother", code: "MAD", name: "Madre" },
-    { id: "father", code: "PAD", name: "Padre" },
-    { id: "partner", code: "PAR", name: "Pareja" },
-    { id: "child", code: "HIJ", name: "Hijo o hija" },
-    { id: "sibling", code: "HER", name: "Hermano o hermana" },
-    { id: "guardian", code: "TUT", name: "Tutor legal" },
-  ],
-  visit: [
-    { id: "first", code: "PRI", name: "Primera consulta", minutes: 30 },
-    { id: "follow-up", code: "SUB", name: "Control", minutes: 20 },
-  ],
+export const SHARED_CATALOGS: readonly CatalogKind[] = CATALOGS.slice(5);
+/** Those whose lines are each of a line of another. */
+export const CATALOG_WITHIN: Partial<Record<CatalogKind, CatalogKind>> = {
+  canton: "province",
+  parish: "canton",
 };
 
 /** Of one day of the week (1 is Monday), from and to in minutes of the day. */
 export type Hours = { day: number; from: number; to: number };
 export type CatalogDetails = {
+  /** Of a canton its province, and of a parish its canton. */
+  parentId?: string;
   /** Of a service or a professional. */
   specialtyId?: string;
   /** Of a professional; none is all. */

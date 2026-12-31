@@ -28,6 +28,7 @@ export function FormPage({
   cancel,
   error = "",
   foot,
+  panes,
   onSubmit,
   children,
 }: {
@@ -47,6 +48,8 @@ export function FormPage({
   error?: string;
   /** The buttons that save. Without them there is no foot. */
   foot?: ReactNode;
+  /** The tabs inside of it (Panes.tsx), under its head. */
+  panes?: ReactNode;
   onSubmit?: (event: FormEvent) => void;
   children: ReactNode;
 }) {
@@ -109,6 +112,7 @@ export function FormPage({
         </div>
         {aside ? <div className="flex flex-wrap justify-end gap-2">{aside}</div> : null}
       </header>
+      {panes}
       <div data-form-body className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {children}
       </div>

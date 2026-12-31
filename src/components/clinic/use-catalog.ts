@@ -2,51 +2,77 @@ import { useEffect, useState } from "react";
 import { t } from "@/app/i18n";
 import { useCan } from "@/app/permissions";
 import type { Choice } from "@/components/modules/Pick";
-import { usualHours, type CatalogItem, type CatalogKind } from "@/domain/clinic-agenda";
+import {
+  usualHours,
+  WORK_CATALOGS,
+  type CatalogItem,
+  type CatalogKind,
+} from "@/domain/clinic-agenda";
 import { PERMISSION } from "@/domain/permissions";
 import { clinicCatalog, saveClinicCatalog } from "@/server/clinic-catalog.functions";
 
 /** Where this browser is: the times are said in it. */
 export const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-/** What is chosen from in a centre, and how one more is made from where it is needed. */
-export function useCatalog(orgId: string, seen = 0) {
+type Read = { items: CatalogItem[]; required: string[]; kinds: readonly string[] };
+
+/**
+ * What is chosen from in a centre, and how one more is made from where it is needed. Only the
+ * catalogues that are asked for come, and more of them may be asked for later.
+ */
+export function useCatalog(
+  orgId: string,
+  seen = 0,
+  kinds: readonly CatalogKind[] = WORK_CATALOGS,
+) {
   const manages = useCan(PERMISSION.clinicManage);
-  const [items, setItems] = useState<CatalogItem[] | null>(null);
+  const [read, setRead] = useState<Read | null>(null);
   const [error, setError] = useState("");
+  const wanted = [...new Set(kinds)].sort().join();
   useEffect(() => {
     let on = true;
-    void clinicCatalog({ data: { orgId } })
+    const asked = wanted.split(",") as CatalogKind[];
+    void clinicCatalog({ data: { orgId, kinds: asked } })
       .catch(() => null)
       .then((answer) => {
         if (!on) return;
         setError(answer?.ok ? "" : t(answer?.error ?? "No se pudo completar."));
-        if (answer?.ok) setItems(answer.items);
+        if (answer?.ok) setRead({ items: answer.items, required: answer.required, kinds: asked });
       });
     return () => {
       on = false;
     };
-  }, [orgId, seen]);
-  /** Those of a kind in use, and the one that was chosen although it is not. */
-  const choices = (kind: CatalogKind, had?: string | null): Choice[] | null =>
-    items &&
-    items
-      .filter((one) => one.kind === kind && (one.active || one.id === had))
-      .map((one) => ({ id: one.id, name: t(one.name), hint: one.code }));
+  }, [orgId, seen, wanted]);
+  /** Those of a kind in use, and the one that was chosen although it is not; of a parent, or all. */
+  const choices = (kind: CatalogKind, had?: string | null, parentId?: string): Choice[] | null =>
+    read?.kinds.includes(kind)
+      ? read.items
+          .filter(
+            (one) =>
+              one.kind === kind &&
+              (one.active || one.id === had) &&
+              (parentId === undefined || one.details.parentId === parentId),
+          )
+          .map((one) => ({ id: one.id, name: t(one.name), hint: one.code }))
+      : null;
   /** For whoever may: makes one with only its name, and gives it. */
-  const make = (kind: CatalogKind) =>
+  const make = (kind: CatalogKind, parentId?: string) =>
     manages
       ? async (name: string): Promise<CatalogItem | { error: string }> => {
-          const details = kind === "professional" ? { hours: usualHours(), zone: ZONE } : {};
+          const details = {
+            ...(kind === "professional" ? { hours: usualHours(), zone: ZONE } : {}),
+            ...(parentId ? { parentId } : {}),
+          };
           const answer = await saveClinicCatalog({ data: { orgId, kind, name, details } }).catch(
             () => null,
           );
           if (!answer?.ok) return { error: t(answer?.error ?? "No se pudo guardar.") };
-          setItems((had) => [...(had ?? []), answer.item]);
+          setRead((had) => had && { ...had, items: [...had.items, answer.item] });
           return answer.item;
         }
       : undefined;
+  const items = read?.items ?? null;
   const find = (id: string | null | undefined) => items?.find((one) => one.id === id);
-  return { items, error, choices, make, find };
+  return { items, required: read?.required ?? [], error, choices, make, find };
 }
 export type Catalog = ReturnType<typeof useCatalog>;

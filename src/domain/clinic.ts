@@ -1,11 +1,13 @@
 import { foldText } from "./search-text.ts";
 
 /** The words and the rules of Salud that server and browser share (docs/HIS-DESIGN.md). */
-export const SEXES = ["female", "male", "other", "unknown"] as const;
+export const SEXES = ["female", "male", "transfemale", "transmale", "other", "unknown"] as const;
 export type Sex = (typeof SEXES)[number];
 export const SEX_NAMES: Record<Sex, string> = {
   female: "Mujer",
   male: "Hombre",
+  transfemale: "Transfemenino",
+  transmale: "Transmasculino",
   other: "Otro",
   unknown: "No consta",
 };
@@ -25,6 +27,7 @@ export const documentName = ({ type, name }: PatientDocument): string =>
 export const documentCode = ({ type, code }: PatientDocument): string =>
   code ?? OLD_NAMES[type]?.[1] ?? "";
 
+export type PatientContact = { name: string; relation: string; phone: string; address: string };
 /** Who a patient is: all of it is sealed. */
 export type PatientData = {
   /** Nobody knows yet who they are. */
@@ -40,9 +43,10 @@ export type PatientData = {
   phone: string;
   email: string;
   address: string;
-  contactName: string;
-  contactRelation: string;
-  contactPhone: string;
+  /** Who to call. */
+  contacts: PatientContact[];
+  /** The rest, by the names of domain/clinic-fields.ts. Of a catalogue, the id of its line. */
+  more: Record<string, string>;
 };
 export type Patient = PatientData & {
   id: string;
@@ -53,6 +57,22 @@ export type Patient = PatientData & {
   /** Where they are, if they are here now. */
   here?: EncounterStatus | null;
 };
+/** What was kept, with what there was not when it was written. */
+export function readPatientData(text: string): PatientData {
+  const { contactName, contactRelation, contactPhone, ...data } = JSON.parse(text) as PatientData & {
+    contactName?: string;
+    contactRelation?: string;
+    contactPhone?: string;
+  };
+  const old = { name: contactName ?? "", relation: contactRelation ?? "", phone: contactPhone ?? "" };
+  return {
+    ...data,
+    contacts:
+      data.contacts ??
+      (old.name || old.relation || old.phone ? [{ ...old, address: "" }] : []),
+    more: data.more ?? {},
+  };
+}
 export const PATIENT_ORDERS = ["-updated", "updated", "number", "-number"] as const;
 export type PatientOrder = (typeof PATIENT_ORDERS)[number];
 
