@@ -273,7 +273,8 @@ browser.
   selected document and faint dust behind. With a document or a path selected
   only its links carry pulses. After 6 seconds without touching the graph the
   camera turns slowly, until it is touched. With **reduce motion** there are no
-  effects. Without them nothing is drawn while nothing changes.
+  effects. Without them, or with the window minimized or behind another one,
+  nothing is drawn while nothing changes.
 - three.js and the worker load only when 3D is turned on. If a new version
   was deployed while the tab stayed open, the view says to reload the page.
 

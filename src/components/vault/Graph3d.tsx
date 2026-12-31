@@ -12,6 +12,7 @@ import {
 } from "@/domain/vault/graph-motion";
 import type { NodeAnalysis } from "@/domain/graph-pack";
 import { t } from "@/app/i18n";
+import { useWindowInfo } from "@/app/window-context";
 import type { GraphApi } from "./GraphGpu";
 import { createAmbience } from "./graph3d-ambience";
 import {
@@ -82,6 +83,7 @@ export function Graph3d({
   effects: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const front = useWindowInfo().focused;
   const labelsRef = useRef<HTMLCanvasElement>(null);
   // The 3D code is fetched when first shown; after a new version is deployed an open tab can no
   // longer fetch it, and only reloading helps.
@@ -98,6 +100,7 @@ export function Graph3d({
     onOpen,
     onPathTo,
     effects,
+    front,
     index: new Map<string, number>(),
     /** Where each document is drawn now. */
     positions: new Float32Array(0) as Float32Array,
@@ -126,6 +129,7 @@ export function Graph3d({
   state.onOpen = onOpen;
   state.onPathTo = onPathTo;
   state.effects = effects;
+  state.front = front;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -181,6 +185,12 @@ export function Graph3d({
     /** Whether the effects show now: never with less motion asked for. */
     const lively = () => state.effects && !reduced;
     ambience.show(lively());
+    // Minimized or behind another window, the effects stand still: they would draw for nobody.
+    let inSight = true;
+    const sight = new IntersectionObserver((entries) => {
+      inSight = entries.at(-1)!.isIntersecting;
+    });
+    sight.observe(host);
 
     const geometries = {
       markdown: new THREE.SphereGeometry(1, 14, 10),
@@ -684,7 +694,7 @@ export function Graph3d({
         if (progress >= 1) fly = null;
         dirty = true;
       }
-      const alive = lively() && ready && state.positions.length > 0;
+      const alive = lively() && inSight && state.front && ready && state.positions.length > 0;
       // It waits for the camera to be free, and stops at the first touch.
       controls.autoRotate = alive && !fly && !gliding && now - touchedAt > IDLE;
       const moved = controls.update(Math.min(0.1, (now - drawnAt) / 1000));
@@ -968,6 +978,7 @@ export function Graph3d({
       cancelAnimationFrame(raf);
       observer.disconnect();
       themes.disconnect();
+      sight.disconnect();
       worker.postMessage({ type: "stop" } satisfies LayoutIn);
       worker.terminate();
       for (const kind of TOUCHES) host.removeEventListener(kind, touched);
