@@ -231,6 +231,10 @@ fluid. On an RTX 4060 laptop, 8,000 documents and 25,000 links draw at
   document and its neighbours, unless you zoomed or panned meanwhile. Todo,
   Entorno and Camino keep where each document was, so switching between them
   does not jump the camera.
+- The documents of a new graph grow into place, and one that joins later grows
+  next to what it is linked to. Colours and sizes change gradually when a
+  document, a path or the communities are chosen. With the system's **reduce
+  motion** setting, all of it is immediate, also in 3D.
 - Drag a document to move it; it stays where it is dropped. Links use the
   faint text colour, so they read on dark themes.
 - The library loads only when the graph opens. The first opening in a
@@ -259,6 +263,17 @@ browser.
 - A new layout settles most of the way in the worker before it is first
   shown, is framed once, and glides once to the selected document when it
   settles. The zoom buttons glide too; the wheel zooms at full frame rate.
+- The worker needs longer than a frame for each step of a large graph, so the
+  drawing glides towards its latest positions (`domain/vault/graph-motion.ts`)
+  instead of jumping from one to the next. Once everything arrives nothing is
+  drawn until something changes.
+- **Efectos** (on by default, remembered in that browser) adds light around the
+  graph (`graph3d-ambience.ts`): a halo around each document, pulses that
+  travel along up to 420 links in their direction, a reticle around the
+  selected document and faint dust behind. With a document or a path selected
+  only its links carry pulses. After 6 seconds without touching the graph the
+  camera turns slowly, until it is touched. With **reduce motion** there are no
+  effects. Without them nothing is drawn while nothing changes.
 - three.js and the worker load only when 3D is turned on. If a new version
   was deployed while the tab stayed open, the view says to reload the page.
 

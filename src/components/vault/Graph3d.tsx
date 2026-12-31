@@ -3,9 +3,17 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type * as Three from "three";
 import type { OrbitControls as Orbit } from "three/examples/jsm/controls/OrbitControls.js";
 import { graphClickIntent, type GraphNode } from "@/domain/vault/graph";
+import {
+  appearDelays,
+  approach,
+  closing,
+  followPace,
+  placeNearNeighbours,
+} from "@/domain/vault/graph-motion";
 import type { NodeAnalysis } from "@/domain/graph-pack";
 import { t } from "@/app/i18n";
 import type { GraphApi } from "./GraphGpu";
+import { createAmbience } from "./graph3d-ambience";
 import {
   discoveryColors,
   communityPalette,
@@ -23,6 +31,10 @@ import type { LayoutIn, LayoutOut } from "./graph3d.worker";
  * portfolios octahedra, each kind one instanced mesh; every link is one segment of a single
  * line geometry, so a large vault is a handful of draw calls. Drag to orbit, right-drag or
  * Shift+drag to pan, wheel to zoom.
+ *
+ * What is drawn follows what was computed (domain/vault/graph-motion.ts): positions, sizes and
+ * colours close part of the distance on every frame, and nothing is drawn once they arrive,
+ * except with the effects on (graph3d-ambience.ts), which move while the graph is in view.
  */
 
 const KINDS = ["markdown", "file", "portfolio"] as const;
@@ -30,6 +42,14 @@ const KINDS = ["markdown", "file", "portfolio"] as const;
 const MAX_LABELS = 120;
 /** How much a dimmed node or link keeps of its colour. */
 const DIM = 0.22;
+/** How fast sizes and colours change (ms to close 63 % of the way). */
+const TINT_PACE = 90;
+const GROW_PACE = 110;
+/** How much the document under the pointer grows. */
+const HOVER = 1.3;
+/** The camera turns by itself after this long without touching the graph (ms). */
+const IDLE = 6000;
+const TOUCHES = ["pointermove", "pointerdown", "wheel"] as const;
 
 export function Graph3d({
   nodes,
@@ -44,6 +64,7 @@ export function Graph3d({
   path,
   marked,
   onPathTo,
+  effects,
 }: {
   nodes: GraphNode[];
   edges: Edge[];
@@ -57,6 +78,8 @@ export function Graph3d({
   path: string[] | null;
   marked: string[] | null;
   onPathTo: (id: string) => void;
+  /** Halos, pulses, the reticle and the slow turn of the camera. */
+  effects: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLCanvasElement>(null);
@@ -74,7 +97,9 @@ export function Graph3d({
     onInspect,
     onOpen,
     onPathTo,
+    effects,
     index: new Map<string, number>(),
+    /** Where each document is drawn now. */
     positions: new Float32Array(0) as Float32Array,
     hover: -1,
     steered: false,
@@ -100,6 +125,7 @@ export function Graph3d({
   state.onInspect = onInspect;
   state.onOpen = onOpen;
   state.onPathTo = onPathTo;
+  state.effects = effects;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -149,6 +175,12 @@ export function Graph3d({
     const sun = new THREE.DirectionalLight(0xffffff, 1.4);
     sun.position.set(1, 1.2, 1.5);
     scene.add(sun);
+    const ambience = createAmbience(THREE, scene);
+    controls.autoRotateSpeed = 0.45;
+    let touchedAt = performance.now();
+    /** Whether the effects show now: never with less motion asked for. */
+    const lively = () => state.effects && !reduced;
+    ambience.show(lively());
 
     const geometries = {
       markdown: new THREE.SphereGeometry(1, 14, 10),
@@ -171,7 +203,25 @@ export function Graph3d({
     let lineEnds = new Float32Array(0);
     // Nothing needs exact bounds: everything stays drawn, and picking recomputes its own.
     lines.frustumCulled = false;
+    /** Where the layout wants each document; state.positions glides towards it. */
+    let goal: Float32Array = new Float32Array(0);
+    /** Sizes and colours wanted, and those drawn now. Colours are linear RGB. */
     let sizes = new Float32Array(0);
+    let shownSizes = new Float32Array(0);
+    let tints = new Float32Array(0);
+    let shownTints = new Float32Array(0);
+    let linkTints = new Float32Array(0);
+    let shownLinkTints = new Float32Array(0);
+    /** When each document may appear; empty once all have. */
+    let delays: Float32Array | null = null;
+    let appearedAt = 0;
+    /** What is still on its way. */
+    let gliding = false;
+    let growing = false;
+    let tinting = false;
+    let pace = followPace(0);
+    let tickAt = 0;
+    let frameAt = 0;
 
     const worker = new Worker(new URL("./graph3d.worker.ts", import.meta.url), {
       type: "module",
@@ -233,6 +283,7 @@ export function Graph3d({
         return found;
       };
       sizes = new Float32Array(state.nodes.length);
+      tints = new Float32Array(state.nodes.length * 3);
       state.nodes.forEach((node, index) => {
         const found = state.analysis.get(node.id);
         const tint =
@@ -251,10 +302,11 @@ export function Graph3d({
               : tint;
         const keep =
           dimming && !highlight.has(index) && index !== active ? DIM : node.shared ? 0.6 : 1;
-        const slot = slots[index];
-        if (slot) meshes[slot.mesh]?.mesh.setColorAt(slot.instance, mix(color, keep));
+        const mixedColor = mix(color, keep);
+        tints[index * 3] = mixedColor.r;
+        tints[index * 3 + 1] = mixedColor.g;
+        tints[index * 3 + 2] = mixedColor.b;
       });
-      for (const { mesh } of meshes) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       // Links: the active node's and the path's in the accent colour; the rest dim with a highlight.
       const steps = new Set<string>();
       if (chain) {
@@ -281,26 +333,118 @@ export function Graph3d({
         colors[out + 1] = colors[out + 4] = color.g;
         colors[out + 2] = colors[out + 5] = color.b;
       }
-      lineGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      placeNodes();
+      linkTints = colors;
+      // What was just built starts at its colour; links start in the page's and fade in.
+      if (shownTints.length !== tints.length) shownTints = tints.slice();
+      if (shownLinkTints.length !== colors.length) {
+        const empty = mix(background, 1);
+        shownLinkTints = new Float32Array(colors.length);
+        for (let at = 0; at < colors.length; at += 3)
+          shownLinkTints.set([empty.r, empty.g, empty.b], at);
+      }
+      const attribute = lineGeometry.getAttribute("color") as Three.BufferAttribute | undefined;
+      if (attribute?.array !== shownLinkTints)
+        lineGeometry.setAttribute("color", new THREE.BufferAttribute(shownLinkTints, 3));
+      const route = chain
+        ? chain.flatMap((id) => {
+            const index = state.index.get(id);
+            return index === undefined ? [] : [index];
+          })
+        : null;
+      ambience.paint({
+        links: linkEnds,
+        tints,
+        active,
+        route,
+        quiet: !chain && dimming,
+        accent: paint.accent,
+        fg: paint.fg,
+        light: 0.2126 * background[0] + 0.7152 * background[1] + 0.0722 * background[2] > 0.5,
+      });
+      ambience.moved(state.positions);
+      ambience.show(lively());
+      // The links step back so that what travels along them stands out.
+      lineMaterial.opacity = lively() ? 0.5 : 0.85;
+      tinting = true;
+      growing = true;
       dirty = true;
       drawLabels();
     };
 
-    const matrix = new THREE.Matrix4();
+    /** Put the colours drawn now on the instances and links. */
+    const applyTints = () => {
+      slots.forEach((slot, index) => {
+        const colors = meshes[slot.mesh]?.mesh.instanceColor?.array;
+        if (!colors) return;
+        colors[slot.instance * 3] = shownTints[index * 3]!;
+        colors[slot.instance * 3 + 1] = shownTints[index * 3 + 1]!;
+        colors[slot.instance * 3 + 2] = shownTints[index * 3 + 2]!;
+      });
+      for (const { mesh } of meshes) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      const attribute = lineGeometry.getAttribute("color");
+      if (attribute) attribute.needsUpdate = true;
+      ambience.tinted();
+    };
+
+    /** Sizes towards the wanted ones; returns whether any is still changing. */
+    const grow = (now: number, part: number): boolean => {
+      let moving = false;
+      const since = now - appearedAt;
+      for (let index = 0; index < sizes.length; index += 1) {
+        if (delays && delays[index]! > since) {
+          moving = true;
+          continue;
+        }
+        const wanted = sizes[index]! * (index === state.hover ? HOVER : 1);
+        const left = wanted - shownSizes[index]!;
+        if (left === 0) continue;
+        if (Math.abs(left) < 0.02) shownSizes[index] = wanted;
+        else {
+          shownSizes[index] = shownSizes[index]! + left * part;
+          moving = true;
+        }
+      }
+      if (!moving) delays = null;
+      return moving;
+    };
+
+    /** One step of everything on its way, once per frame. */
+    const animate = (now: number) => {
+      // A tab left in the background resumes without a jump longer than a few frames.
+      const elapsed = Math.min(80, now - frameAt);
+      frameAt = now;
+      if (state.positions.length === 0) return;
+      const placed = gliding || growing;
+      if (gliding)
+        gliding = approach(state.positions, goal, reduced ? 1 : closing(elapsed, pace), 0.05);
+      if (growing) growing = grow(now, reduced ? 1 : closing(elapsed, GROW_PACE));
+      if (placed) placeNodes();
+      // Links wait for the first documents.
+      if (tinting && (reduced || !delays || now - appearedAt > 160)) {
+        const part = reduced ? 1 : closing(elapsed, TINT_PACE);
+        const nodesMoving = approach(shownTints, tints, part, 0.004);
+        const linksMoving = approach(shownLinkTints, linkTints, part, 0.004);
+        tinting = nodesMoving || linksMoving;
+        applyTints();
+        dirty = true;
+      }
+    };
+
     const position = new THREE.Vector3();
-    const quaternion = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
     /** Move every instance and link end to the latest positions. */
     const placeNodes = () => {
       const positions = state.positions;
       if (positions.length < state.nodes.length * 3) return;
+      // Written straight into the matrices (no rotation): this runs on every frame of a layout.
       slots.forEach((slot, index) => {
-        const size = sizes[index] ?? 3;
-        position.set(positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!);
-        scale.set(size, size, size);
-        matrix.compose(position, quaternion, scale);
-        meshes[slot.mesh]?.mesh.setMatrixAt(slot.instance, matrix);
+        const array = meshes[slot.mesh]?.mesh.instanceMatrix.array;
+        if (!array) return;
+        const at = slot.instance * 16;
+        array[at] = array[at + 5] = array[at + 10] = shownSizes[index] ?? 0;
+        array[at + 12] = positions[index * 3]!;
+        array[at + 13] = positions[index * 3 + 1]!;
+        array[at + 14] = positions[index * 3 + 2]!;
+        array[at + 15] = 1;
       });
       for (const { mesh } of meshes) {
         mesh.instanceMatrix.needsUpdate = true;
@@ -326,12 +470,15 @@ export function Graph3d({
       }
       const attribute = lineGeometry.getAttribute("position");
       if (attribute) attribute.needsUpdate = true;
+      ambience.share(positions, shownSizes, shownTints);
+      ambience.moved(positions);
       dirty = true;
     };
 
     /** Frame some nodes (or all): the camera keeps its direction and moves to see them. */
     const frame = (ids: string[] | null, duration: number) => {
-      const positions = state.positions;
+      // Where they are going, so the camera and the documents arrive together.
+      const positions = goal;
       const list =
         ids && ids.length > 0
           ? ids
@@ -404,6 +551,10 @@ export function Graph3d({
       context.clearRect(0, 0, width, height);
       const positions = state.positions;
       if (positions.length < state.nodes.length * 3) return;
+      // Names come in with their documents.
+      context.globalAlpha = delays
+        ? Math.min(1, Math.max(0, (performance.now() - appearedAt - 200) / 300))
+        : 1;
       const paint = readPaint();
       const active = state.activeId ? state.index.get(state.activeId) : undefined;
       const wanted = new Set<number>();
@@ -437,6 +588,8 @@ export function Graph3d({
       context.textAlign = "center";
       context.textBaseline = "top";
       let drawn = 0;
+      /** Where names were written: the next ones keep clear of them. */
+      const taken: [number, number, number][] = [];
       for (const index of wanted) {
         if (drawn >= MAX_LABELS) break;
         const node = state.nodes[index];
@@ -450,6 +603,17 @@ export function Graph3d({
         const label =
           node.title.length > 28 ? t("{0}…", { 0: node.title.slice(0, 26) }) : node.title;
         const top = y + 10;
+        const half = context.measureText(label).width / 2 + 4;
+        // The document chosen or pointed at always shows its name.
+        if (
+          index !== active &&
+          index !== state.hover &&
+          taken.some(
+            ([left, right, at]) => x + half > left && x - half < right && Math.abs(at - top) < 15,
+          )
+        )
+          continue;
+        taken.push([x - half, x + half, top]);
         if (index === active) {
           const boxWidth = context.measureText(label).width + 12;
           context.fillStyle = paint.accentText;
@@ -476,6 +640,7 @@ export function Graph3d({
     };
     /** Shaders compiled: until then nothing draws, so the first frame does not stall. */
     let ready = false;
+    let drawnAt = performance.now();
     const loop = () => {
       raf = requestAnimationFrame(loop);
       // Colour changes asked for during the last frame are applied once here: data, selection,
@@ -484,33 +649,72 @@ export function Graph3d({
         paintAsked = false;
         paintColors();
       }
+      const now = performance.now();
       if (pending) {
-        state.positions = pending;
+        goal = pending;
         pending = null;
-        placeNodes();
+        gliding = true;
+        // How often the layout answers sets how fast to follow it.
+        if (tickAt > 0) pace = pace * 0.7 + followPace(now - tickAt) * 0.3;
+        tickAt = now;
+        // Documents with no earlier place start where the layout first puts them.
+        if (state.positions.length !== goal.length) state.positions = goal.slice();
+        else if (!framed)
+          for (let at = 0; at < goal.length; at += 1)
+            if (!Number.isFinite(state.positions[at]!)) state.positions[at] = goal[at]!;
         // The first positions of a layout are framed at once, without a camera move.
         if (!framed) {
           framed = true;
+          appearedAt = now;
           if (!state.steered) frameDefault(0);
         }
       }
+      // Nothing moves until it can be seen.
+      if (ready) animate(now);
+      else {
+        frameAt = now;
+        appearedAt = now;
+      }
       if (fly) {
-        const progress = Math.min(1, (performance.now() - fly.start) / fly.duration);
-        const ease = 1 - (1 - progress) ** 3;
+        const progress = Math.min(1, (now - fly.start) / fly.duration);
+        // Starts and stops gently: a camera that leaves at full speed looks like a jump.
+        const ease = progress * progress * progress * (progress * (progress * 6 - 15) + 10);
         camera.position.lerpVectors(fly.from, fly.to, ease);
         controls.target.lerpVectors(fly.target0, fly.target1, ease);
         if (progress >= 1) fly = null;
         dirty = true;
       }
-      const moved = controls.update();
-      if (ready && (moved || dirty)) {
+      const alive = lively() && ready && state.positions.length > 0;
+      // It waits for the camera to be free, and stops at the first touch.
+      controls.autoRotate = alive && !fly && !gliding && now - touchedAt > IDLE;
+      const moved = controls.update(Math.min(0.1, (now - drawnAt) / 1000));
+      drawnAt = now;
+      if (alive)
+        ambience.tick(
+          now,
+          camera,
+          controls.target,
+          referenceDistance,
+          host.clientHeight,
+          renderer.getPixelRatio(),
+          state.positions,
+          shownSizes,
+        );
+      if (ready && (moved || dirty || alive)) {
         renderer.render(scene, camera);
-        drawLabels();
-        publishZoom();
+        // Names only move with the camera or their documents.
+        if (moved || dirty) {
+          drawLabels();
+          publishZoom();
+        }
         dirty = false;
       }
     };
     raf = requestAnimationFrame(loop);
+    const touched = () => {
+      touchedAt = performance.now();
+    };
+    for (const kind of TOUCHES) host.addEventListener(kind, touched, { passive: true });
     controls.addEventListener("start", () => {
       state.steered = true;
       fly = null;
@@ -547,7 +751,7 @@ export function Graph3d({
     /** New nodes or links: rebuild the meshes, keep known positions, restart the layout. */
     const memory = new Map<string, [number, number, number]>();
     const remember = () => {
-      const p = state.positions;
+      const p = goal;
       // A small view (Entorno, a short path) has its own layout; keeping it would misplace those
       // documents when the whole graph comes back.
       if (state.index.size < memory.size * 0.5) return;
@@ -559,6 +763,8 @@ export function Graph3d({
     const load = () => {
       remember();
       const previous = memory;
+      const before = { index: state.index, sizes: shownSizes, tints: shownTints };
+      const drawn = state.positions;
       state.index = new Map(state.nodes.map((node, index) => [node.id, index]));
       for (const { mesh } of meshes) {
         scene.remove(mesh);
@@ -574,6 +780,8 @@ export function Graph3d({
         // Always drawn: culling would need its bounds on every frame.
         mesh.frustumCulled = false;
         mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+        // Nothing shows before its first size.
+        mesh.instanceMatrix.array.fill(0);
         scene.add(mesh);
         return [{ mesh, nodes: list }];
       });
@@ -597,7 +805,32 @@ export function Graph3d({
       });
       const unknown = state.nodes.filter((node) => !previous.has(node.id)).length;
       const fresh = unknown > state.nodes.length * 0.3;
-      state.positions = new Float32Array(0);
+      if (!fresh) placeNearNeighbours(seed, linkEnds, 3, 12);
+      // Documents already here go on from where they are drawn; the rest appear, the most
+      // important first in a new graph and at once when a few join it.
+      shownSizes = new Float32Array(state.nodes.length);
+      shownTints = new Float32Array(0);
+      shownLinkTints = new Float32Array(0);
+      tints = new Float32Array(state.nodes.length * 3);
+      state.positions = fresh ? new Float32Array(0) : seed.slice();
+      if (!fresh) {
+        paintColors();
+        state.nodes.forEach((node, index) => {
+          const old = before.index.get(node.id);
+          if (old === undefined || before.sizes.length <= old) return;
+          shownSizes[index] = before.sizes[old]!;
+          if (before.tints.length >= (old + 1) * 3)
+            shownTints.set(before.tints.subarray(old * 3, old * 3 + 3), index * 3);
+          if (drawn.length >= (old + 1) * 3)
+            state.positions.set(drawn.subarray(old * 3, old * 3 + 3), index * 3);
+        });
+      }
+      delays =
+        fresh && !reduced
+          ? appearDelays(state.nodes.map((node) => (state.analysis.get(node.id)?.rank ?? 0) / 1000))
+          : null;
+      goal = new Float32Array(0);
+      tickAt = 0;
       pending = null;
       framed = false;
       state.steered = false;
@@ -677,6 +910,7 @@ export function Graph3d({
         const index = pick(event);
         if (index === state.hover) return;
         state.hover = index;
+        growing = true;
         renderer.domElement.style.cursor = index >= 0 ? "pointer" : "";
         drawLabels();
       });
@@ -736,6 +970,8 @@ export function Graph3d({
       themes.disconnect();
       worker.postMessage({ type: "stop" } satisfies LayoutIn);
       worker.terminate();
+      for (const kind of TOUCHES) host.removeEventListener(kind, touched);
+      ambience.dispose();
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("pointermove", onMove);
@@ -759,12 +995,12 @@ export function Graph3d({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
-  // Selection: recolour and frame the new neighbourhood.
+  // Selection, or the effects turned on or off: recolour and frame the new neighbourhood.
   useEffect(() => {
     state.paint();
     // state.paint reads the live values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId]);
+  }, [activeId, effects]);
 
   // Communities arrived or were turned on or off: recolour and regroup.
   useEffect(() => {

@@ -649,6 +649,9 @@ export const en: Record<string, string> = {
   Claro: "Light",
   Oscuro: "Dark",
   "Como el sistema": "Same as the system",
+  Efectos: "Effects",
+  "Halos, pulsos de luz y giro lento del grafo en 3D":
+    "Halos, pulses of light and a slow turn of the 3D graph",
   Grafo: "Graph",
   Mermaid: "Mermaid",
   Vínculos: "Links",

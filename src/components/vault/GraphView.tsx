@@ -162,6 +162,18 @@ export function GraphView({
       return !value;
     });
   };
+  // The light and movement of the 3D view, remembered in this browser.
+  const [effects, setEffects] = useState(readEffects);
+  const toggleEffects = () => {
+    setEffects((value) => {
+      try {
+        localStorage.setItem(EFFECTS_KEY, value ? "0" : "1");
+      } catch {
+        // Private windows may refuse storage; the choice still applies now.
+      }
+      return !value;
+    });
+  };
   // Colour by community and size by importance, remembered in this browser.
   const [tint, setTint] = useState(readTint);
   const toggleTint = () => {
@@ -1056,6 +1068,17 @@ export function GraphView({
               3D
             </button>
           ) : null}
+          {gpu && depth3d && !compact ? (
+            <button
+              type="button"
+              aria-pressed={effects}
+              title={t("Halos, pulsos de luz y giro lento del grafo en 3D")}
+              onClick={toggleEffects}
+              className={`h-10 rounded-md px-3 text-sm ${effects ? "bg-elevated text-fg" : "text-muted hover:bg-elevated hover:text-fg"}`}
+            >
+              {t("Efectos")}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setSeed((value) => value + 1)}
@@ -1106,6 +1129,7 @@ export function GraphView({
         >
           {gpu && depth3d && !compact ? (
             <Graph3d
+              effects={effects}
               nodes={visibleNotes}
               edges={visibleEdges}
               signature={signature}
@@ -1303,6 +1327,15 @@ function PathBar({
 
 const TINT_KEY = "grafito.graph.communities";
 const THREE_KEY = "grafito.graph.3d";
+const EFFECTS_KEY = "grafito.graph.effects";
+
+function readEffects(): boolean {
+  try {
+    return localStorage.getItem(EFFECTS_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
 
 function readThree(): boolean {
   try {
