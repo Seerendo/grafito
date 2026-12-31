@@ -742,6 +742,9 @@ export function Graph3d({
 
     /** The active node and its neighbours, or the whole graph without one. */
     const frameDefault = (duration: number) => {
+      // What is highlighted stays framed while the layout moves under it.
+      const chosen = state.path && state.path.length > 1 ? state.path : state.marked;
+      if (chosen?.length) return frame(chosen, duration);
       const active = state.activeId;
       if (!active) return frame(null, duration);
       const around = new Set([active]);
@@ -1033,7 +1036,7 @@ export function Graph3d({
     state.paint();
     const ids = path && path.length > 1 ? path : marked && marked.length > 0 ? marked : null;
     if (ids) {
-      state.steered = true;
+      state.steered = false;
       state.frame(ids, 600);
     }
     // state reads the live values.

@@ -7,7 +7,7 @@ import {
   type Category,
   type DisplayEdge as Edge,
 } from "@/domain/vault/discovery";
-import { discoveryColors } from "./graph-paint";
+import { communityPalette, discoveryColors } from "./graph-paint";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 import { useDiscovery, showDiscovery } from "@/app/discovery";
 import { useTopics } from "./use-topics";
@@ -17,13 +17,19 @@ import { GraphGpu, type GraphApi } from "./GraphGpu";
 import { Graph3d } from "./Graph3d";
 import { gpuGraphSupported } from "@/app/webgl";
 import type { NodeAnalysis } from "@/domain/graph-pack";
-import { Locate, Minus, Plus, X } from "lucide-react";
+import { ChevronDown, Locate, Minus, Plus, Search, X } from "lucide-react";
 import {
   graphClickIntent,
   neighbourhood,
   shortestPath,
   type GraphNode,
 } from "@/domain/vault/graph";
+import {
+  findInGraph,
+  graphGroups,
+  relationsOnly,
+  type GraphGroup,
+} from "@/domain/vault/graph-groups";
 import { useGraphEdges, vaultVersion, type GraphScope } from "@/app/graph";
 import { sharedTarget, useSharedTrees } from "@/app/shared-links";
 import { useSharedView } from "@/app/shared-view";
@@ -146,8 +152,21 @@ export function GraphView({
   // The other end of a path from the active node, and whether the path bar is open.
   const [pathTo, setPathTo] = useState<string | null>(null);
   const [pathOpen, setPathOpen] = useState(false);
-  // Highlight documents without links, or the ones joining groups.
-  const [mark, setMark] = useState<"orphans" | "bridges" | null>(null);
+  // Highlight documents without links, the ones joining groups, or one community by its number.
+  const [mark, setMark] = useState<"orphans" | "bridges" | number | null>(null);
+  // What was looked for in the graph, highlighted with what it is linked to.
+  const [found, setFound] = useState<string | null>(null);
+  // Only the links between documents, without their folders; remembered in this browser.
+  const [relations, setRelations] = useState(readRelations);
+  const showRelations = (value: boolean) => {
+    setFound(null);
+    setRelations(value);
+    try {
+      localStorage.setItem(RELATIONS_KEY, value ? "1" : "0");
+    } catch {
+      // Private windows may refuse storage; the choice still applies now.
+    }
+  };
   // The GPU draws the graph when the browser has WebGL2; the 2D canvas otherwise.
   const [gpu] = useState(gpuGraphSupported);
   // The 3D view, remembered in this browser.
@@ -195,12 +214,19 @@ export function GraphView({
     source ? source.version : vaultVersion(ownDocuments, ownPortfolios),
     true,
   );
-  const edges: Edge[] = useMemo(() => {
+  const everyEdge: Edge[] = useMemo(() => {
     const nodeIds = new Set(documents.map((node) => node.id));
     return links
       .filter((link) => nodeIds.has(link.from) && nodeIds.has(link.to))
       .map(({ from, to, kind }) => ({ from, to, kind }));
   }, [documents, links]);
+  const foldered = useMemo(() => documents.some((node) => node.kind === "portfolio"), [documents]);
+  const onlyRelations = relations && foldered && !compact;
+  const { nodes: shownNodes, edges } = useMemo(
+    () =>
+      onlyRelations ? relationsOnly(documents, everyEdge) : { nodes: documents, edges: everyEdge },
+    [onlyRelations, documents, everyEdge],
+  );
 
   // Discovery is an optional paint layer. All graph metrics still use declared edges.
   const suggestions = useMemo(
@@ -232,14 +258,14 @@ export function GraphView({
   // Documents without any link, in or out (portfolios and shared targets only show with one).
   const orphans = useMemo(() => {
     const linked = new Set<string>();
-    for (const edge of edges) {
+    for (const edge of everyEdge) {
       linked.add(edge.from);
       linked.add(edge.to);
     }
     return documents
       .filter((node) => node.kind !== "portfolio" && !node.shared && !linked.has(node.id))
       .map((node) => node.id);
-  }, [documents, edges]);
+  }, [documents, everyEdge]);
 
   // The documents that join groups most (Grafeno's betweenness): the top 2 %, from 3 to 50.
   const bridges = useMemo(() => {
@@ -251,8 +277,6 @@ export function GraphView({
     return scored.slice(0, keep).map((item) => item.id);
   }, [documents, analysis]);
 
-  const marked = mark === "orphans" ? orphans : mark === "bridges" ? bridges : null;
-
   // Only "Entorno" depends on the active node; "Todo" keeps its layout when it changes.
   const focusId = local ? activeId : null;
   const pathKey = local && path ? path.join(",") : "";
@@ -260,7 +284,7 @@ export function GraphView({
     const neighborIds = focusId ? neighbourhood(drawing, focusId, depth) : new Set<string>();
     // A path stays whole in "Entorno", however far it goes.
     if (pathKey) for (const id of pathKey.split(",")) neighborIds.add(id);
-    const notes = local ? documents.filter((note) => neighborIds.has(note.id)) : documents;
+    const notes = local ? documents.filter((note) => neighborIds.has(note.id)) : shownNodes;
     const ids = new Set(notes.map((note) => note.id));
     const shown = drawing.filter((edge) => ids.has(edge.from) && ids.has(edge.to));
     return {
@@ -269,7 +293,57 @@ export function GraphView({
       visibleEdges: shown,
       signature: graphSignature(notes, shown, seed),
     };
-  }, [documents, drawing, focusId, local, seed, depth, pathKey]);
+  }, [documents, shownNodes, drawing, focusId, local, seed, depth, pathKey]);
+
+  // What each colour is: the communities shown, by the folder or the document that says it best.
+  const coloured = gpu && tint && !compact;
+  const groups = useMemo(
+    () =>
+      coloured
+        ? graphGroups(
+            visibleNotes,
+            source?.documents ?? ownDocuments,
+            source?.portfolios ?? ownPortfolios,
+            analysis,
+          )
+        : [],
+    [
+      coloured,
+      visibleNotes,
+      source?.documents,
+      source?.portfolios,
+      ownDocuments,
+      ownPortfolios,
+      analysis,
+    ],
+  );
+  const marked = useMemo(() => {
+    if (found) {
+      const near = [found];
+      for (const edge of visibleEdges) {
+        if (near.length >= FOUND_NEAR) break;
+        if (edge.from === found) near.push(edge.to);
+        else if (edge.to === found) near.push(edge.from);
+      }
+      return near;
+    }
+    if (mark === "orphans") return orphans;
+    if (mark === "bridges") return bridges;
+    return mark === null ? null : (groups.find((group) => group.community === mark)?.ids ?? null);
+  }, [found, visibleEdges, mark, orphans, bridges, groups]);
+  const highlight = (value: "orphans" | "bridges" | number) => {
+    setFound(null);
+    setMark((now) => (now === value ? null : value));
+  };
+  const pickFound = (id: string) => {
+    // The canvas without WebGL2 cannot highlight: there it only goes to the document.
+    if (gpu) {
+      skipReveal.current = id !== activeId && !extrasRef.current.has(id);
+      setMark(null);
+      setFound(id);
+    }
+    selectInGraph(id);
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -924,6 +998,19 @@ export function GraphView({
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1">
+          {compact ? null : (
+            <GraphSearch
+              nodes={visibleNotes}
+              all={documents}
+              found={found}
+              onPick={pickFound}
+              onClear={() => setFound(null)}
+              onShowAll={() => {
+                setLocal(false);
+                showRelations(false);
+              }}
+            />
+          )}
           <button
             type="button"
             onClick={() => setLocal(false)}
@@ -975,6 +1062,18 @@ export function GraphView({
               ))}
             </div>
           ) : null}
+          {foldered ? (
+            <button
+              type="button"
+              data-ui="graph-relations"
+              aria-pressed={relations}
+              title={t("Oculta las carpetas y los documentos que no se vinculan con otro")}
+              onClick={() => showRelations(!relations)}
+              className={`h-10 rounded-md px-3 text-sm ${relations ? "bg-elevated text-fg" : "text-muted hover:bg-elevated hover:text-fg"}`}
+            >
+              {t("Solo relaciones")}
+            </button>
+          ) : null}
           {activeId ? (
             <button
               type="button"
@@ -997,7 +1096,7 @@ export function GraphView({
               <button
                 type="button"
                 aria-pressed={mark === "orphans"}
-                onClick={() => setMark((value) => (value === "orphans" ? null : "orphans"))}
+                onClick={() => highlight("orphans")}
                 className={`h-10 px-3 text-sm ${mark === "orphans" ? "bg-elevated text-fg" : "text-muted hover:text-fg"}`}
               >
                 {t("Huérfanas")} <span className="text-faint">{orphans.length}</span>
@@ -1006,7 +1105,7 @@ export function GraphView({
                 <button
                   type="button"
                   aria-pressed={mark === "bridges"}
-                  onClick={() => setMark((value) => (value === "bridges" ? null : "bridges"))}
+                  onClick={() => highlight("bridges")}
                   className={`h-10 px-3 text-sm ${mark === "bridges" ? "bg-elevated text-fg" : "text-muted hover:text-fg"}`}
                 >
                   {t("Puentes")} <span className="text-faint">{bridges.length}</span>
@@ -1133,10 +1232,11 @@ export function GraphView({
               nodes={visibleNotes}
               edges={visibleEdges}
               signature={signature}
-              activeId={activeId}
+              activeId={found ?? activeId}
               apiRef={apiRef}
               onZoom={(percent) => setZoom((prev) => (prev === percent ? prev : percent))}
               onInspect={(id) => {
+                setFound(null);
                 skipReveal.current = true;
                 selectRef.current(id);
               }}
@@ -1155,10 +1255,11 @@ export function GraphView({
               nodes={visibleNotes}
               edges={visibleEdges}
               signature={signature}
-              activeId={activeId}
+              activeId={found ?? activeId}
               apiRef={apiRef}
               onZoom={(percent) => setZoom((prev) => (prev === percent ? prev : percent))}
               onInspect={(id) => {
+                setFound(null);
                 skipReveal.current = true;
                 selectRef.current(id);
               }}
@@ -1178,6 +1279,18 @@ export function GraphView({
               className="h-full w-full cursor-grab touch-none"
             />
           )}
+          {onlyRelations && !local && visibleNotes.length === 0 ? (
+            <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted">
+              {t("Ningún documento se vincula con otro.")}
+            </p>
+          ) : null}
+          {groups.length > 0 ? (
+            <GroupLegend
+              groups={groups}
+              chosen={found || typeof mark !== "number" ? null : mark}
+              onChoose={highlight}
+            />
+          ) : null}
         </div>
       </div>
     </div>
@@ -1215,6 +1328,208 @@ function graphSignature(
 type Extra = { node: GraphNode; open?: () => void };
 
 const MAX_MATCHES = 8;
+/** What is highlighted with a document that was looked for: it and some of what it links to. */
+const FOUND_NEAR = 24;
+
+/** Find a document of the graph by its title and go to it. */
+function GraphSearch({
+  nodes,
+  all,
+  found,
+  onPick,
+  onClear,
+  onShowAll,
+}: {
+  /** What is drawn now, and everything there is. */
+  nodes: GraphNode[];
+  all: GraphNode[];
+  found: string | null;
+  onPick: (id: string) => void;
+  onClear: () => void;
+  onShowAll: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const matches = useMemo(
+    () => (open ? findInGraph(nodes, query, MAX_MATCHES) : []),
+    [open, nodes, query],
+  );
+  const hidden = useMemo(
+    () => open && matches.length === 0 && nodes !== all && findInGraph(all, query, 1).length > 0,
+    [open, matches, nodes, all, query],
+  );
+  const pick = (node: GraphNode | undefined) => {
+    if (!node) return;
+    setQuery(node.title);
+    setOpen(false);
+    onPick(node.id);
+  };
+  const clear = () => {
+    setQuery("");
+    setOpen(false);
+    onClear();
+  };
+  return (
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <Search className="pointer-events-none absolute top-3 left-2.5 size-4 text-faint" />
+      <input
+        type="text"
+        role="combobox"
+        data-ui="graph-search"
+        aria-label={t("Buscar en el grafo")}
+        aria-expanded={open && matches.length > 0}
+        aria-controls="graph-search-results"
+        aria-activedescendant={open && matches[at] ? `graph-search-${matches[at].id}` : undefined}
+        placeholder={t("Buscar en el grafo")}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+          setAt(0);
+          if (found) onClear();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") pick(matches[at]);
+          else if (event.key === "Escape" && (query || found)) clear();
+          else if (event.key === "ArrowDown") setAt(Math.min(at + 1, matches.length - 1));
+          else if (event.key === "ArrowUp") setAt(Math.max(at - 1, 0));
+          else return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        className="h-10 w-52 rounded-md border border-line bg-surface pr-9 pl-8 text-sm text-fg outline-none focus:border-accent"
+      />
+      {query ? (
+        <button
+          type="button"
+          aria-label={t("Borrar la búsqueda")}
+          onClick={clear}
+          className="absolute top-0 right-0 grid h-10 w-9 place-items-center text-muted hover:text-fg"
+        >
+          <X className="size-4" />
+        </button>
+      ) : null}
+      {matches.length > 0 ? (
+        <ul
+          id="graph-search-results"
+          role="listbox"
+          aria-label={t("Buscar en el grafo")}
+          className="absolute top-full left-0 z-30 mt-1 w-80 max-w-[80vw] rounded-md border border-line bg-surface p-1 text-sm shadow-xl"
+        >
+          {matches.map((node, index) => (
+            <li
+              key={node.id}
+              id={`graph-search-${node.id}`}
+              role="option"
+              aria-selected={index === at}
+              // Before the field loses the focus and the list closes.
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => pick(node)}
+              className={`cursor-pointer rounded px-2 py-1.5 hover:bg-elevated ${index === at ? "bg-elevated" : ""}`}
+            >
+              <span className="block truncate text-fg">{node.title}</span>
+              <span className="text-xs text-faint">
+                {node.kind === "portfolio"
+                  ? t("Carpeta")
+                  : node.kind === "file"
+                    ? t("Archivo")
+                    : t("Nota")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : open && query.trim() ? (
+        <div className="absolute top-full left-0 z-30 mt-1 w-80 max-w-[80vw] rounded-md border border-line bg-surface p-3 text-sm text-muted shadow-xl">
+          {hidden ? (
+            <>
+              {t("Está fuera de lo que se ve ahora.")}{" "}
+              <button
+                type="button"
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={onShowAll}
+                className="text-accent hover:underline"
+              >
+                {t("Ver todo el grafo")}
+              </button>
+            </>
+          ) : (
+            t("Ningún documento con ese título.")
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** What each colour of the graph is. Choosing one highlights its documents. */
+function GroupLegend({
+  groups,
+  chosen,
+  onChoose,
+}: {
+  groups: GraphGroup[];
+  chosen: number | null;
+  onChoose: (community: number) => void;
+}) {
+  const [open, setOpen] = useState(readLegend);
+  const palette = communityPalette();
+  return (
+    <section
+      data-ui="graph-legend"
+      aria-label={t("Comunidades")}
+      className="absolute bottom-3 left-3 z-10 max-w-64 rounded-md border border-line bg-surface/90 text-xs backdrop-blur"
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+          try {
+            localStorage.setItem(LEGEND_KEY, open ? "0" : "1");
+          } catch {
+            // Private windows may refuse storage; the choice still applies now.
+          }
+        }}
+        className="flex h-9 w-full items-center gap-2 px-3 text-muted hover:text-fg"
+      >
+        <span className="flex-1 text-left">{t("Comunidades")}</span>
+        <ChevronDown className={`size-4 transition-transform ${open ? "" : "rotate-180"}`} />
+      </button>
+      {open ? (
+        <ul className="max-h-72 overflow-y-auto px-1 pb-1">
+          {groups.map(({ community, name, ids }) => {
+            const [red, green, blue] = palette[community]!;
+            return (
+              <li key={community}>
+                <button
+                  type="button"
+                  aria-pressed={chosen === community}
+                  title={name}
+                  onClick={() => onChoose(community)}
+                  className={`flex min-h-8 w-full items-center gap-2 rounded px-2 text-left hover:bg-elevated ${chosen === community ? "bg-elevated text-fg" : "text-muted"}`}
+                >
+                  <span
+                    aria-hidden
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ background: `rgb(${red * 255} ${green * 255} ${blue * 255})` }}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <span className="text-faint">{ids.length}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
 
 /** From the active node to one chosen by title (or Shift+click in the graph), and the result. */
 function PathBar({
@@ -1328,6 +1643,26 @@ function PathBar({
 const TINT_KEY = "grafito.graph.communities";
 const THREE_KEY = "grafito.graph.3d";
 const EFFECTS_KEY = "grafito.graph.effects";
+const RELATIONS_KEY = "grafito.graph.relations";
+const LEGEND_KEY = "grafito.graph.legend";
+
+function readRelations(): boolean {
+  try {
+    return localStorage.getItem(RELATIONS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function readLegend(): boolean {
+  try {
+    const kept = localStorage.getItem(LEGEND_KEY);
+    // On a phone it would cover the graph.
+    return kept ? kept === "1" : window.innerWidth >= 768;
+  } catch {
+    return true;
+  }
+}
 
 function readEffects(): boolean {
   try {
@@ -1477,11 +1812,14 @@ function NodeCard({ source }: { source?: GraphSource }) {
               </li>
             ))}
             {document.links.map((link) => {
-              const target = documents.find((item) => item.id === link.targetId);
+              const target =
+                link.target === "portfolio"
+                  ? portfolios.find((item) => item.id === link.targetId)?.name
+                  : documents.find((item) => item.id === link.targetId)?.title;
               const label = link.kind === "llama" ? t("Invoca") : t("Referencia");
               return (
                 <li key={`${link.kind}-${linkKey(link)}`} className="truncate py-0.5">
-                  {t(label)} · {target?.title ?? t("sin destino")}
+                  {t(label)} · {target ?? t("sin destino")}
                   {link.anchor ? ` · «${link.anchor.exact}»` : ""}
                 </li>
               );

@@ -153,6 +153,11 @@ during the background pass. On 8,000 documents and 25,000 links an analysis
 takes about five seconds, most of it writing the `linked` edges. A share or
 public link only receives the communities of the documents it shows.
 
+The legend in a corner of the graph says what each colour is: the deepest
+folder that holds most of the community's documents or, when they are spread
+over many, its most important document (`domain/vault/graph-groups.ts`).
+Choosing one highlights its documents.
+
 **Comunidades** in the graph's toolbar turns the colours and sizes off or on
 in that browser. **Administración → Monitorización y logs → Grafo** shows how
 many vaults have been analysed; **Reconstruir** also analyses them again.
@@ -203,6 +208,12 @@ Grafito's shares and workspace grants.
 
 ## Neighbourhood and paths
 
+- **Buscar en el grafo** finds a document or a portfolio by words of its title,
+  without minding accents, and highlights it with what it is linked to.
+- **Solo relaciones** hides the portfolios, the links to them and the documents
+  with no other link. In a vault whose documents are linked to their folder,
+  those links draw the folder tree and hide the rest. It is offered when the
+  graph has portfolios, and remembered in that browser.
 - **Entorno** shows the selected document and what is 1, 2 or 3 links away
   from it, following links in either direction.
 - **Camino** finds the shortest chain of links from the selected document to
@@ -211,7 +222,7 @@ Grafito's shares and workspace grants.
   the graph, with the rest dimmed. In **Entorno** the whole chain stays shown,
   however far it goes.
 
-Both work in the browser on the links the graph already received from
+All of it works in the browser on the links the graph already received from
 Grafeno, so they answer at once and always match what is drawn. Asking the
 engine instead would cost a round trip and, through the `Title` nodes, find
 false shortcuts between notes that only link to the same title.
