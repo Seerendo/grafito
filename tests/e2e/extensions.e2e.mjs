@@ -130,6 +130,39 @@ describe("extensions", () => {
     assert.equal(await row("mermaid").getByRole("switch").isEnabled(), true);
   });
 
+  test("a grid of cards, each with its switch, and a legend after a while over one", async () => {
+    await openExtensions();
+    const cards = page.locator("[data-extension]");
+    const boxes = await cards.evaluateAll((all) =>
+      all.map((one) => Math.round(one.getBoundingClientRect().top)),
+    );
+    assert.ok(boxes.filter((top) => top === boxes[0]).length > 1, "several cards in a row");
+    assert.equal(await cards.getByRole("switch").count(), boxes.length);
+    const legend = page.locator('[data-ui="legend"]');
+    await row("latex").hover();
+    await page.waitForTimeout(600);
+    assert.equal(await legend.count(), 0, "not at once");
+    await legend.waitFor({ timeout: 5_000 });
+    assert.equal(await legend.innerText(), "Documentos LaTeX compilados a PDF");
+    await page.mouse.move(2, 2);
+    await legend.waitFor({ state: "detached" });
+    // Nor does the dialog a card opens bring it up.
+    await row("latex").locator('[data-ui="extension-reach"]').click();
+    const dialog = page.getByRole("dialog", { name: "LaTeX" });
+    await dialog.getByLabel("Todas las organizaciones").hover();
+    await page.waitForTimeout(2_000);
+    assert.equal(await legend.count(), 0);
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await page.mouse.move(2, 2);
+    // One that is only passed over says nothing.
+    await row("latex").hover();
+    await page.waitForTimeout(400);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(2_000);
+    assert.equal(await legend.count(), 0);
+  });
+
   test("LaTeX: paused without its service, cannot be turned on, comes back with it", async () => {
     service("stop", "latex");
     stopped.add("latex");

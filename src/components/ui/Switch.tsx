@@ -8,12 +8,15 @@ export function Switch({
   onChange,
   label,
   ariaLabel,
+  describedBy,
   disabled = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
   ariaLabel?: string;
+  /** The id of what explains it. */
+  describedBy?: string;
   disabled?: boolean;
 }) {
   return (
@@ -22,6 +25,7 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={label ? undefined : ariaLabel}
+      aria-describedby={describedBy}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className="inline-flex min-h-11 shrink-0 items-center gap-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"

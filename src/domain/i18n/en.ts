@@ -3797,6 +3797,16 @@ export const en: Record<string, string> = {
   // Inventario
   Inventario: "Inventory",
   "Artículos, almacenes y existencias": "Items, warehouses and stock",
+  "Mapa de wiki, referencias e invocaciones (Grafeno)":
+    "Map of wiki links, references and mentions (Grafeno)",
+  "Referencias e invocaciones entre documentos": "References and mentions between documents",
+  "Diagramas, incluido C4, dentro de las notas": "Diagrams, C4 included, inside the notes",
+  "Sincronizar portafolios con un repositorio de GitHub o GitLab":
+    "Sync portfolios with a GitHub or GitLab repository",
+  "Proyectos, tareas e incidencias": "Projects, tasks and issues",
+  "Cuentas de correo sincronizadas por el servicio mail-sync":
+    "Email accounts synced by the mail-sync service",
+  "Asistentes (MCP)": "Assistants (MCP)",
   "Ver los artículos y las existencias de sus organizaciones":
     "See the items and the stock of their organizations",
   "Registrar movimientos": "Record movements",
