@@ -4595,3 +4595,14 @@ Inventario, the first module made only with the registry.
 | In the browser: a mother registered from the form, a person made a patient, forms from side to side at 1280 and 1920 px (`clinic.e2e.mjs`, 15)             | ✅       |
 | In the browser: the agenda by day, week, month and list, an appointment dragged, changed, cancelled and seen (`clinic-appointments.e2e.mjs`, 10)           | ✅       |
 | Choosing a person for a new patient lost the document that was written                                                                                     | ✅ Fixed |
+
+### Round 248: the table of Citas, and the appointments in Calendario
+
+| Test                                                                                                                                                                    | Result   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| The list by patient, document, number, days, professional, service and status, both ways and by pages (`clinic-appointments.test.ts`)                                   | ✅       |
+| In the calendar: nothing until it is chosen, each one chooses, only their centres, and nothing with Citas off or without its permission (`clinic-appointments.test.ts`) | ✅       |
+| In the browser: the table with its filters and columns, and an appointment made, changed, cancelled and seen from its bar (`clinic-appointments.e2e.mjs`, 11)           | ✅       |
+| In the browser: the box in Calendario, the appointment by day and month, opened in Salud, and the box gone with Citas off (`clinic-appointments.e2e.mjs`)               | ✅       |
+| Patients, persons and the calendar go on as they were (`clinic.e2e.mjs`, 15; `calendar.e2e.mjs`, 21)                                                                    | ✅       |
+| The name of a patient who was seen was crossed out in the calendar                                                                                                      | ✅ Fixed |

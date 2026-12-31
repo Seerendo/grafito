@@ -1,15 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { APPOINTMENT_STATUSES } from "@/domain/clinic-agenda";
+import { APPOINTMENT_ORDERS, APPOINTMENT_STATUSES } from "@/domain/clinic-agenda";
 import { storableText } from "@/domain/storable";
 import { authMiddleware } from "@/lib/auth/middleware";
 import {
+  appointmentsInCalendar,
+  findAppointments,
   moveAppointment,
-  readAgenda,
   readAppointment,
   readPatientAppointments,
   readSlots,
   saveAppointment,
+  showInCalendar,
 } from "@/server/clinic/appointments";
 import { clinicDoor } from "@/server/clinic/door";
 
@@ -21,20 +23,35 @@ const moment = z.number().int().min(0).max(8_640_000_000_000);
 const minutes = z.number().int().min(5).max(720);
 const line = (most: number) => z.string().trim().max(most).transform(storableText).default("");
 
-const agendaShape = z
-  .object({
-    orgId: id,
-    from: moment,
-    to: moment,
-    professionals: z.array(id).min(1).max(200).optional(),
-    serviceId: maybe,
-    status: z.enum(APPOINTMENT_STATUSES).optional(),
-  })
-  .refine((one) => one.to > one.from && one.to - one.from <= 370 * 86_400_000);
-export const clinicAgenda = createServerFn({ method: "GET" })
+const listShape = z.object({
+  orgId: id,
+  query: z.string().max(200).default(""),
+  from: moment.optional(),
+  to: moment.optional(),
+  professionalId: maybe,
+  serviceId: maybe,
+  status: z.enum(APPOINTMENT_STATUSES).optional(),
+  order: z.enum(APPOINTMENT_ORDERS).optional(),
+  page: z.number().int().min(0).max(10_000).optional(),
+});
+export const clinicAppointments = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => agendaShape.parse(input))
-  .handler(clinicDoor("salud-citas", agendaShape, readAgenda));
+  .validator((input: unknown) => listShape.parse(input))
+  .handler(clinicDoor("salud-citas", listShape, findAppointments));
+
+const calendarShape = z
+  .object({ from: moment, to: moment })
+  .refine((one) => one.to > one.from && one.to - one.from <= 400 * 86_400_000);
+export const clinicInCalendar = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => calendarShape.parse(input))
+  .handler(clinicDoor("salud-citas", calendarShape, appointmentsInCalendar));
+
+const showShape = z.object({ orgId: id, shown: z.boolean() });
+export const clinicCalendarShow = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => showShape.parse(input))
+  .handler(clinicDoor("salud-citas", showShape, showInCalendar));
 
 const oneShape = z.object({ id });
 export const clinicAppointment = createServerFn({ method: "GET" })

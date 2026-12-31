@@ -2119,9 +2119,10 @@ The patients of an organization and their appointments: the first part of a hosp
 - **Pacientes** and **Personas**: every patient is a person, and not every person is a patient. Somebody may be registered as a person
   first, and a new patient may be somebody who is there already, with their data filled in. The father, the mother and the spouse are
   persons too: they are found or registered from the form.
-- **Citas**: the agenda is the calendar of Grafito, by day, week, month or in a list, where an appointment is dragged to another time. An appointment is given in three steps: who, what and when among the free times, and the
-  summary. Two are never given at once to a professional, a room or a patient. A click on one shows what may be done with it: they came,
-  were seen, did not come, another time or cancel it.
+- **Citas**: every appointment in a table, found by patient, day, professional, service and status. One is given in three steps: who, what and when among the free times, and the
+  summary. Two are never given at once to a professional, a room or a patient. What may be done with the one selected is over the table: they came,
+  were seen, did not come, another time or cancel it. By days and hours they are seen in **Calendario**: whoever has the **Citas**
+  permission has a box there for it, off until they turn it on.
 - **Catálogos** lists every catalogue, and a double click opens it. They begin with the lists of Ecuador. **Datos obligatorios del
   paciente**, the first one, says what is required besides the identification. What is deleted is no longer offered, and whatever has it
   keeps it.

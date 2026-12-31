@@ -9,6 +9,7 @@ import {
   type Appointment,
   type AppointmentEvent,
   type AppointmentMove,
+  type AppointmentOrder,
   type AppointmentStatus,
   type CatalogItem,
   type Clash,
@@ -17,16 +18,20 @@ import {
 import type { ClinicCentre } from "@/domain/clinic";
 import { PERMISSION } from "@/domain/permissions";
 import type { Sql } from "@/lib/db";
+import { preferences, setPreference } from "@/server/calendar";
 import { catalogOf } from "./catalog";
 import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./door";
 import type { ClinicContext } from "./door";
-import { patientFor, patientOf, type PatientRow } from "./patients";
+import { matches, patientFor, patientOf, searchFor, type PatientRow } from "./patients";
 import { openKey, seal, unseal, type PatientKey } from "./seal";
 
 /** Citas: who comes, when, to whom and where. */
 const GONE = "Esa cita no está.";
 const CHANGED = "Otra persona cambió esta cita. Mírala de nuevo.";
+const PAGE = 50;
+/** The most a calendar shows at once. */
 const MOST = 2_000;
+const lines = (values: readonly string[]) => values.join("\n");
 
 /** Of those from when there were admissions, whether they were seen is said by theirs. */
 const STATUS = `case when a.status = 'arrived' and e.status = 'finished' then 'fulfilled'
@@ -72,47 +77,105 @@ const appointmentOf = (row: Row): Appointment => {
   };
 };
 
-/** In the agenda, who it is and how to call them: a month of a centre is many. */
+/** In a list, who it is and how to call them: a month of a centre is many. */
 const listed = (row: Row): Appointment => {
   const one = appointmentOf(row);
   return { ...one, patient: { ...one.patient, address: "", contacts: [], more: {} } };
 };
 
-export type AgendaAsk = {
+export type AppointmentsAsk = {
   orgId: string;
-  from: number;
-  to: number;
-  /** Without them, everybody. */
-  professionals?: string[];
+  /** Of whom: what is written to find a patient. */
+  query: string;
+  from?: number;
+  to?: number;
+  professionalId?: string;
   serviceId?: string;
   status?: AppointmentStatus;
+  order?: AppointmentOrder;
+  page?: number;
 };
-export async function readAgenda(context: ClinicContext, ask: AgendaAsk) {
+/** Those of a centre, a page at a time. */
+export async function findAppointments(context: ClinicContext, ask: AppointmentsAsk) {
   requireKey(context, PERMISSION.clinicAppoint);
-  await requireCentre(context, ask.orgId, "salud-citas");
-  const rows = await context.sql.query<Row>(
-    `${LISTED} where a.org_id = $1 and a.starts_at >= $2::bigint and a.starts_at < $3::bigint
-      and ($4 = '' or a.professional_id = any(string_to_array($4, ','))) and ($5 = '' or a.service_id = $5)
-      and ($6 = '' or ${STATUS} = $6)
+  const { sql, actor } = context;
+  const { orgId, page = 0 } = ask;
+  const { institution } = await requireCentre(context, orgId, "salud-citas");
+  const text = ask.query.trim();
+  const wanted = text ? await searchFor(sql, institution, text) : null;
+  if (wanted && !wanted.digests.length && !wanted.number) return { appointments: [], more: false };
+  const values: unknown[] = [];
+  const at = (value: unknown) => `$${values.push(value)}`;
+  const where = [`a.org_id = ${at(orgId)}`];
+  if (ask.from !== undefined) where.push(`a.starts_at >= ${at(ask.from)}::bigint`);
+  if (ask.to !== undefined) where.push(`a.starts_at < ${at(ask.to)}::bigint`);
+  if (ask.professionalId) where.push(`a.professional_id = ${at(ask.professionalId)}`);
+  if (ask.serviceId) where.push(`a.service_id = ${at(ask.serviceId)}`);
+  if (ask.status) where.push(`${STATUS} = ${at(ask.status)}`);
+  if (wanted)
+    where.push(matches(at(wanted.number), at(wanted.digests.length), at(lines(wanted.digests))));
+  const down = ask.order === "start" ? "" : " desc";
+  const rows = await sql.query<Row>(
+    `${LISTED} where ${where.join(" and ")} order by a.starts_at${down}, a.id${down}
+     limit ${PAGE + 1} offset ${at(page * PAGE)}::int`,
+    values,
+  );
+  const appointments = rows.slice(0, PAGE).map(listed);
+  if (appointments.length)
+    await wasSeen(sql, actor, {
+      orgId,
+      action: text ? "search" : "list",
+      shown: appointments.length,
+      // The first page is read again while it is in sight.
+      ...(text || page ? {} : { every: 15 }),
+    });
+  return { appointments, more: rows.length > PAGE };
+}
+
+const calendarId = (orgId: string) => `clinic:${orgId}`;
+/**
+ * For the calendar of whoever gives them: their centres, and what there is in those they chose to
+ * see there. None is until it is chosen, for it says who the patients are.
+ */
+export async function appointmentsInCalendar(
+  context: ClinicContext,
+  { from, to }: { from: number; to: number },
+) {
+  requireKey(context, PERMISSION.clinicAppoint);
+  const { sql, actor } = context;
+  const [centres, chosen] = await Promise.all([
+    centresOf(context, "salud-citas"),
+    preferences(sql, actor.id),
+  ]);
+  const calendars = centres.map(({ id, name }) => ({
+    id,
+    name,
+    shown: chosen.get(calendarId(id))?.shown ?? false,
+  }));
+  const shown = calendars.filter((one) => one.shown).map((one) => one.id);
+  if (!shown.length) return { calendars, appointments: [], more: false };
+  const rows = await sql.query<Row>(
+    `${LISTED} where a.org_id = any(string_to_array($1, E'\\n')) and a.status <> 'cancelled'
+       and a.starts_at >= $2::bigint and a.starts_at < $3::bigint
      order by a.starts_at, a.id limit ${MOST + 1}`,
-    [
-      ask.orgId,
-      ask.from,
-      ask.to,
-      ask.professionals?.join() ?? "",
-      ask.serviceId ?? "",
-      ask.status ?? "",
-    ],
+    [lines(shown), from, to],
   );
   const appointments = rows.slice(0, MOST).map(listed);
-  if (appointments.length)
-    await wasSeen(context.sql, context.actor, {
-      orgId: ask.orgId,
-      action: "list",
-      shown: appointments.length,
-      every: 15,
-    });
-  return { appointments, more: rows.length > MOST };
+  for (const orgId of shown) {
+    const count = appointments.filter((one) => one.orgId === orgId).length;
+    if (count) await wasSeen(sql, actor, { orgId, action: "list", shown: count, every: 15 });
+  }
+  return { calendars, appointments, more: rows.length > MOST };
+}
+
+export async function showInCalendar(
+  context: ClinicContext,
+  { orgId, shown }: { orgId: string; shown: boolean },
+) {
+  requireKey(context, PERMISSION.clinicAppoint);
+  await requireCentre(context, orgId, "salud-citas");
+  await setPreference(context.sql, context.actor.id, calendarId(orgId), { shown });
+  return {};
 }
 
 /** Those of a patient, the next ones first and then the past ones. */

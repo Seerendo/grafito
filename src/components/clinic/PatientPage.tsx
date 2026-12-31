@@ -11,7 +11,7 @@ import type { Appointment } from "@/domain/clinic-agenda";
 import { PERMISSION } from "@/domain/permissions";
 import { clinicPatient } from "@/server/clinic.functions";
 import { patientAppointments } from "@/server/clinic-appointments.functions";
-import { appointmentColumns } from "./appointment-columns";
+import { APPOINTMENT_COLUMNS } from "./appointment-columns";
 import { AppointmentMoves } from "./appointment-parts";
 import { Booking } from "./Booking";
 import type { InTab } from "./ClinicScreen";
@@ -162,7 +162,7 @@ export function PatientPage({
   );
 }
 
-const COLUMNS = appointmentColumns(false).filter(
+const COLUMNS = APPOINTMENT_COLUMNS.filter(
   ({ id, extra }) => id !== "patient" && (!extra || id === "reason"),
 );
 

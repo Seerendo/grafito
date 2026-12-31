@@ -4,14 +4,14 @@ import type { Column } from "@/components/modules/use-columns";
 import type { Appointment } from "@/domain/clinic-agenda";
 import { AppointmentState } from "./appointment-parts";
 import { nameOf, shortPaper } from "./text";
-import { hourOf } from "./when";
 
-/** When it is goes first; with more than a day in the list, with its date. */
-export const appointmentColumns = (oneDay: boolean): Column<Appointment>[] => [
+/** All that an appointment says may be a column. */
+export const APPOINTMENT_COLUMNS: Column<Appointment>[] = [
   {
     id: "start",
-    name: oneDay ? "Hora" : "Fecha y hora",
-    cell: (one) => (oneDay ? hourOf(one.start) : moment(one.start)),
+    name: "Fecha y hora",
+    cell: (one) => moment(one.start),
+    sorts: ["start", "-start"],
   },
   { id: "patient", name: "Paciente", cell: (one) => nameOf(one.patient), long: true },
   { id: "professional", name: "Profesional", cell: (one) => one.professional, long: true },

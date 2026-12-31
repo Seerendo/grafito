@@ -215,7 +215,7 @@ What has to be searched stays out: number of record, statuses, dates and codes. 
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Accounts, second factor, roles, organizations, sessions | As they are. The second factor is required of whoever reads records                                                                                         |
 | Inventario                                              | Medicines are its items and the pharmacy one of its warehouses. Dispensing writes its movement **through its own server function**, in the same transaction |
-| Calendario                                              | Shows a professional their agenda, read only: "Consulta", and never the patient's name, since a calendar is shared                                          |
+| Calendario                                              | Shows the appointments, read only, to whoever may see them in Citas, with the patient's name: it is read for each person and never shared                   |
 | Videollamadas                                           | The room of an appointment at a distance. Accounts only and inside, as decided, so for now between professionals and **not with patients**                  |
 | Firmas, Office                                          | Certificates and consents as PDF, kept in `clinic_file`                                                                                                     |
 | Bell, mail                                              | "Tienes un resultado nuevo", which opens it after signing in                                                                                                |
@@ -363,7 +363,9 @@ Migrations `0140` to `0144`, of phases 0 and 1:
 - **Citas** (`server/clinic/appointments.ts`): the hours of each professional, in their time zone, say the free times. Giving one holds the
   professional, the room and the patient, in that order, looks again at what is taken, and offers the nearest free times when it clashes. The
   same function changes it, with what it said kept and sealed. Who comes is
-  marked as arrived, and then as seen. The agenda is the calendar of Grafito, with its day, week, month and list.
+  marked as arrived, and then as seen. The section is a table with its filters and the form of an
+  appointment, with no calendar of its own. By days and hours they are in **Calendario**, read only, with a box for each centre
+  (`appointmentsInCalendar`). It is there for whoever has `clinic.appoint` while Citas is on, starts off, and each person chooses for themselves.
 - **The international lists** (`domain/clinic-codes.ts`, `server/clinic/codes.ts`): ICD-10 for diagnoses and LOINC for the laboratory, the same
   for the whole installation. Their texts belong to WHO and PAHO, and to Regenstrief, so **they are not in this repository**: an administrator loads the official
   file in **Catálogos**, and the browser reads it. For Ecuador, ICD-10 is in the dictionary of hospital discharges of INEC (18,444 codes). LOINC is

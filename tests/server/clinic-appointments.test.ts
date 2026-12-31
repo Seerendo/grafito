@@ -260,28 +260,60 @@ test("two at the same time are not given, and other times are offered", async ()
   await bad("ada", "saveClinicAppointment", booking({ serviceId: ids.nursing }), /de ese servicio/);
 });
 
-test("the agenda by day, person, service and status", async () => {
-  const agenda = async (more: object = {}) =>
-    (
-      await good("cita", "clinicAgenda", {
-        orgId: "norte",
-        from: at("00:00"),
-        to: at("23:59"),
-        ...more,
-      })
-    ).appointments;
-  const all = await agenda();
-  assert.deepEqual(
-    all.map((one: any) => partsIn(one.start, ZONE).minute),
-    [480, 510, 540],
-  );
+test("the list by patient, day, person, service and status, one way and the other", async () => {
+  const list = async (more: object = {}) =>
+    (await good("cita", "clinicAppointments", { orgId: "norte", ...more })).appointments;
+  const day = { from: at("00:00"), to: at("23:59") };
+  const all = await list({ order: "start" });
+  const minutes = (of: any[]) => of.map((one) => partsIn(one.start, ZONE).minute);
+  assert.deepEqual(minutes(all), [480, 510, 540]);
+  assert.deepEqual(minutes(await list()), [540, 510, 480], "the last one first");
   assert.equal(all[0].patient.given, "Elsa Ficticia");
-  assert.equal((await agenda({ professionals: [ids.otro, ids.nadie] })).length, 3);
   assert.equal(all[0].reason, "Motivo inventado");
-  assert.equal((await agenda({ professionals: [ids.otro] })).length, 1);
-  assert.equal((await agenda({ serviceId: ids.nursing })).length, 0);
-  assert.equal((await agenda({ status: "booked" })).length, 3);
-  assert.equal((await agenda({ from: at("23:59"), to: at("23:59") + 1 })).length, 0);
+  const elsa = await list({ query: "elsa fict", ...day });
+  assert.ok(elsa.length && elsa.every((one: any) => one.patient.id === ids.elsa));
+  assert.equal((await list({ query: "nemo1", ...day })).length, 3 - elsa.length, "by document");
+  assert.equal((await list({ query: String(all[0].patient.number) })).length, elsa.length);
+  assert.equal((await list({ query: "nadie así" })).length, 0);
+  assert.equal((await list({ professionalId: ids.otro })).length, 1);
+  assert.equal((await list({ serviceId: ids.nursing })).length, 0);
+  assert.equal((await list({ status: "booked", ...day })).length, 3);
+  assert.equal((await list({ status: "cancelled" })).length, 0);
+  assert.equal((await list({ from: at("23:59") })).length, 0);
+  assert.equal((await list({ page: 1 })).length, 0);
+  await bad("leo", "clinicAppointments", { orgId: "norte" }, /rol/);
+  await bad("eva", "clinicAppointments", { orgId: "norte" }, /acceso/);
+});
+
+test("in the calendar only once it is chosen, by each one and of their centres", async () => {
+  const days = { from: at("00:00"), to: at("23:59") };
+  const seen = (who: string) => good(who, "clinicInCalendar", days);
+  const first = await seen("ada");
+  assert.deepEqual(
+    first.calendars.map((one: any) => [one.id, one.shown]),
+    [
+      ["norte", false],
+      ["norte-uno", false],
+    ],
+  );
+  assert.equal(first.appointments.length, 0);
+  await good("ada", "clinicCalendarShow", { orgId: "norte", shown: true });
+  assert.equal((await seen("ada")).appointments.length, 3);
+  assert.equal((await seen("cita")).appointments.length, 0, "each one chooses");
+  await bad("eva", "clinicCalendarShow", { orgId: "norte", shown: true }, /acceso/);
+  await bad("leo", "clinicInCalendar", days, /rol/);
+  // Out of the organization, what was chosen shows nothing.
+  await sql`delete from app_org_member where org_id = 'norte' and user_id = 'ada'`;
+  const out = await seen("ada");
+  assert.deepEqual([out.calendars.length, out.appointments.length], [1, 0]);
+  await sql`insert into app_org_member (org_id, user_id) values ('norte', 'ada')`;
+  await sql`update app_plugin set enabled = false where id = 'salud-citas'`;
+  switches.forgetExtensionChoice();
+  await bad("ada", "clinicInCalendar", days, /desactivada/);
+  await sql`update app_plugin set enabled = true where id = 'salud-citas'`;
+  switches.forgetExtensionChoice();
+  await good("ada", "clinicCalendarShow", { orgId: "norte", shown: false });
+  assert.equal((await seen("ada")).appointments.length, 0);
 });
 
 test("given another time, with what it said kept and sealed", async () => {

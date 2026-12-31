@@ -78,6 +78,13 @@ export async function searchFor(sql: Sql, institution: string, text: string) {
   };
 }
 
+/** Of `p`, the ones that match; what it is given are the places of its values in the query. */
+export const matches = (number: string, count: string, digests: string) =>
+  `(p.number = ${number}::bigint or (${count}::int > 0 and p.id in (
+     select t.patient_id from clinic_patient_term t
+     where t.digest = any(string_to_array(${digests}, E'\\n'))
+     group by t.patient_id having count(*) = ${count}::int)))`;
+
 const ORDERS: Record<PatientOrder, string> = {
   "-updated": "p.updated_at desc",
   updated: "p.updated_at",
@@ -113,12 +120,7 @@ export async function findPatients(
     `select p.id, p.org_id as org, p.number, p.version, p.key, p.data,
        p.created_at as created, p.updated_at as updated
      from clinic_patient p where p.org_id = $1 ${people ? "" : "and p.number is not null"} ${
-       text
-         ? `and (p.number = $4::bigint or ($5::int > 0 and p.id in (
-              select t.patient_id from clinic_patient_term t
-              where t.digest = any(string_to_array($6, E'\\n'))
-              group by t.patient_id having count(*) = $5::int)))`
-         : ""
+       text ? `and ${matches("$4", "$5", "$6")}` : ""
      }
      order by ${text ? "(p.number = $4::bigint) is true desc, " : ""}${ORDERS[order]}, p.id
      limit $2::int offset $3::int`,

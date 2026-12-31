@@ -33,7 +33,6 @@ export function Booking({
   seen,
   patient: known,
   appointment,
-  wanted,
   onBack,
   onMade,
   onOpen,
@@ -43,8 +42,6 @@ export function Booking({
   patient?: Patient;
   /** The one that is changed. */
   appointment?: Appointment;
-  /** Where the agenda was pressed. Without a professional it is only a day. */
-  wanted?: Slot;
   onBack: () => void;
   onMade: (id: string) => void;
 }) {
@@ -56,10 +53,10 @@ export function Booking({
   const [patient, setPatient] = useState<Patient | null>(given);
   const [query, setQuery] = useState("");
   const [had] = useState(() => {
-    const day = appointment ? dayAt(appointment.start) : wanted ? dayAt(wanted.start) : first;
+    const day = appointment ? dayAt(appointment.start) : first;
     return {
       serviceId: appointment?.serviceId ?? "",
-      professionalId: appointment?.professionalId ?? wanted?.professionalId ?? "",
+      professionalId: appointment?.professionalId ?? "",
       visitId: appointment?.visitId ?? "",
       roomId: appointment?.roomId ?? "",
       minutes: String(appointment?.minutes ?? 30),
@@ -74,8 +71,7 @@ export function Booking({
     appointment && appointment.start > Date.now()
       ? { start: appointment.start, professionalId: appointment.professionalId }
       : undefined;
-  const pressed = wanted?.professionalId ? wanted : undefined;
-  const [slot, setSlot] = useState<Slot | null>(own ?? pressed ?? null);
+  const [slot, setSlot] = useState<Slot | null>(own ?? null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -92,7 +88,7 @@ export function Booking({
   const dirty =
     JSON.stringify({ ...data, day: "" }) !== JSON.stringify({ ...had, day: "" }) ||
     patient?.id !== given?.id ||
-    (slot && slotKey(slot)) !== ((own ?? pressed) ? slotKey((own ?? pressed)!) : null);
+    (slot && slotKey(slot)) !== (own ? slotKey(own) : null);
   useUnsaved(dirty || registering.dirty, onTell);
 
   const services = catalog.choices("service", appointment?.serviceId);

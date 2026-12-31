@@ -262,4 +262,7 @@ export type Appointment = {
   version: number;
   patient: Patient;
 };
+/** By when it is; with `-`, the last one first. */
+export const APPOINTMENT_ORDERS = ["-start", "start"] as const;
+export type AppointmentOrder = (typeof APPOINTMENT_ORDERS)[number];
 export type AppointmentEvent = { seq: number; action: string; actor: string; at: number };

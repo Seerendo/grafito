@@ -451,7 +451,8 @@ Made for **Salud** and for those that come (`components/modules/`):
   always there so that the rows do not move.
 - Something new is made in the place of the list, not in a dialog (`FormPage`): its head and its buttons stay in sight and only what is between
   moves. Going back, Escape, closing the tab or the window asks only when something written would be lost. The focus goes back to where it was.
-- What a module has on days is shown with the calendar of Grafito (`components/calendar/views.tsx`), and not with one of its own.
+- A module has no calendar of its own. What it has on days is shown in **Calendario**, with its own box, only while the module is on and
+  for whoever may see it; the module keeps its table and its forms.
 - What there is to say of something goes in tabs inside of it (`Panes.tsx`), and not one part under another. On top there is only its name.
 - Each field has its name in sight and what is wrong next to it (`fields.tsx`). A date is written day, month and year, and said in words below.
 - What is chosen from a list is found by writing (`Pick`), and whoever may makes another right there.
@@ -471,6 +472,23 @@ What a new one (stock, purchases, invoicing, staff...) must bring. Which ones, a
 6. Its tests of off, and of off and on again.
 
 Before writing one, look at whether `tablas` with `aplicaciones` and the rules of the projects are enough. For many lists they are.
+
+### Later: installed and turned on, apart
+
+Not decided nor started. Today every module comes with Grafito and is on or off, so one that nobody wants is still listed in
+**Extensiones**, and its permissions in the roles. Proposed on 2026-12-31:
+
+- **A state before the switch**: a module is installed or not. One that is not is nowhere: not in **Extensiones**, the roles, the menus nor
+  **Nuevo**. Installed, an administrator turns it on and off as today.
+- **A command on the server** to list, install and remove modules. Installing one brings those it needs, and downloads and starts its
+  containers. Removing one stops them and keeps its data; deleting the data would be another order, asked twice.
+- **By default** the core and the graph. A line in `.env` says what a new installation starts with, and after that the command decides.
+- **One that updates** keeps what it has on or has data in. A module that is new in a version comes not installed.
+- **What it saves** is in the containers. Measured on 2026-12-31: the image takes 505 MB, of which Grafito with all its modules is about 100
+  and Salud less than 1; Office takes 1.9 GB and LaTeX 4 GB. So the code of the modules stays in the one image.
+- **Left aside**: two editions, which would save some tens of MB and double what is tested and published; and a package for each module, which
+  needs the shared tables separated (the calendar and the mail, the notices and the chat), versions that go together and signed packages. It
+  would make sense if others wrote modules. The state above is needed for it too.
 
 ## 9. Decisions
 

@@ -447,7 +447,7 @@ Within `salud`.
 
 **Server functions** (6)
 
-- `clinic-appointments`: clinicAgenda, clinicAppointment, clinicSlots, moveClinicAppointment, patientAppointments, saveClinicAppointment
+- `clinic-appointments`: clinicAppointment, clinicAppointments, clinicCalendarShow, clinicInCalendar, clinicSlots, moveClinicAppointment, patientAppointments, saveClinicAppointment
 
 **Permissions** (1): `clinic.appoint`
 

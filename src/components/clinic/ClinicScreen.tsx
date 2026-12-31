@@ -1,5 +1,6 @@
 import { PanelLeft } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { tellClinicChanged } from "@/app/calendar/clinic-appointments";
 import { t } from "@/app/i18n";
 import { usePermissions } from "@/app/permissions";
 import { useHoldWindow, useWindowRefresh, useWindowView } from "@/app/window-context";
@@ -12,8 +13,8 @@ import { Select } from "@/components/ui/Select";
 import type { ClinicCentre } from "@/domain/clinic";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { clinicReach } from "@/server/clinic.functions";
-import { Agenda } from "./Agenda";
 import { AppointmentPage } from "./AppointmentPage";
+import { Appointments } from "./Appointments";
 import { Catalogs } from "./Catalogs";
 import { Menu } from "./Menu";
 import { Empty } from "./parts";
@@ -55,7 +56,10 @@ export function ClinicScreen() {
   const [seen, setSeen] = useState(0);
   /** Only what was asked again: opening a patient is written down, and is not done for nothing. */
   const [asked, setAsked] = useState(0);
-  const changed = useCallback(() => setSeen((count) => count + 1), []);
+  const changed = useCallback(() => {
+    setSeen((count) => count + 1);
+    tellClinicChanged();
+  }, []);
   useWindowRefresh(() => {
     changed();
     setAsked((count) => count + 1);
@@ -287,7 +291,7 @@ function TabBody({
     if (place.kind === "appointment") return <AppointmentPage id={place.id} {...inside} />;
     if (!sections.includes(place.id)) return <Empty text={t("No tienes permiso para verlo.")} />;
     if (place.id === "catalogs") return <Catalogs key={rest.orgId} {...inside} />;
-    if (place.id === "appointments") return <Agenda key={rest.orgId} {...inside} />;
+    if (place.id === "appointments") return <Appointments key={rest.orgId} {...inside} />;
     if (place.id === "persons") return <Patients key={rest.orgId} people {...inside} />;
     // Another centre is another list, from its start.
     return <Patients key={rest.orgId} {...inside} />;
