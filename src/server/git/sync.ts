@@ -704,6 +704,7 @@ export function startGitSync(): void {
       try {
         const { getSql } = await import("@/lib/db");
         const sql = await getSql();
+        if (!(await gitEnabled(sql))) return;
         // Only one replica performs each scheduled pass.
         if (!(await claimJob(sql, "git-sync", TICK_MS - 1000))) return;
         await syncDue(sql);

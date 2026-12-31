@@ -444,9 +444,12 @@ export function startNotifier(): void {
         const sql = await getSql();
         await flushNotices(sql);
         await mailAlerts(sql).catch((error) => console.error("[calendar]", error));
-        const { flushWorkMail, tellDates } = await import("./projects/work-notices");
-        await tellDates(sql).catch((error) => console.error("[work]", error));
-        await flushWorkMail(sql).catch((error) => console.error("[work]", error));
+        const { moduleOn } = await import("./switches");
+        if (await moduleOn(sql, "proyectos")) {
+          const { flushWorkMail, tellDates } = await import("./projects/work-notices");
+          await tellDates(sql).catch((error) => console.error("[work]", error));
+          await flushWorkMail(sql).catch((error) => console.error("[work]", error));
+        }
         await purgeNotes(sql);
         // File retention (Administración → Seguridad), throttled by its own period.
         const { sweepRetention } = await import("./retention");

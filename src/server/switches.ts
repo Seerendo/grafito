@@ -11,23 +11,31 @@ import { holders } from "../domain/modules/module.ts";
 export const flag = (value: unknown): boolean =>
   value === true || value === "t" || value === "true" || value === 1;
 
-/** Asked on every request of its module: kept this long. */
+/** Asked on every request, of all at once: one question however many modules there are. */
 const CHOSEN_MS = 5_000;
 type Choice = { on: boolean; some: boolean };
-const chosen = new Map<string, { at: number; choice: Choice }>();
-/** Whether a module chosen for some organizations is for a vault. Only of those. */
-const places = new Map<string, { at: number; on: boolean }>();
+let chosen: { at: number; all: Promise<Map<string, Choice>> } | null = null;
+/** Of whoever is asked about, which of the modules chosen for some organizations are for them. */
+const places = new Map<string, { at: number; open: Promise<Map<string, boolean>> }>();
 const MOST_PLACES = 20_000;
 
 async function choiceOf(sql: Sql, id: string): Promise<Choice> {
-  const hit = chosen.get(id);
-  if (hit && Date.now() - hit.at < CHOSEN_MS) return hit.choice;
-  const [row] = await sql<{ enabled: unknown; scope?: string }>`
-    select * from app_plugin where id = ${id} limit 1
-  `;
-  const choice = { on: !row || flag(row.enabled), some: row?.scope === "chosen" };
-  chosen.set(id, { at: Date.now(), choice });
-  return choice;
+  if (!chosen || Date.now() - chosen.at >= CHOSEN_MS) {
+    const all = sql<{ id: string; enabled: unknown; scope?: string }>`
+      select * from app_plugin`.then(
+      (rows) =>
+        new Map(
+          rows.map((row) => [row.id, { on: flag(row.enabled), some: row.scope === "chosen" }]),
+        ),
+    );
+    const mine = { at: Date.now(), all };
+    chosen = mine;
+    // What could not be read is asked again.
+    all.catch(() => {
+      if (chosen === mine) chosen = null;
+    });
+  }
+  return (await chosen.all).get(id) ?? { on: true, some: false };
 }
 
 /** Whether an extension is switched on. One without a row is. */
@@ -36,9 +44,8 @@ export async function extensionChosen(sql: Sql, id: string): Promise<boolean> {
 }
 
 /** After an extension is switched, the next request asks again. */
-export function forgetExtensionChoice(id?: string): void {
-  if (id) chosen.delete(id);
-  else chosen.clear();
+export function forgetExtensionChoice(): void {
+  chosen = null;
   places.clear();
 }
 
@@ -66,16 +73,22 @@ export async function moduleOnFor(sql: Sql, id: string, owner: string): Promise<
 }
 
 async function openTo(sql: Sql, id: string, owner: string): Promise<boolean> {
-  const key = `${id} ${owner}`;
-  const hit = places.get(key);
-  if (hit && Date.now() - hit.at < CHOSEN_MS) return hit.on;
-  const [row] = await sql<{ open: unknown }>`select module_open(${id}, ${owner}) as open`;
-  const on = flag(row?.open);
-  // Whoever is put in their first project hears of it at once.
-  if (!on && id === "proyectos") return on;
+  const hit = places.get(owner);
+  if (hit && Date.now() - hit.at < CHOSEN_MS) {
+    const on = (await hit.open).get(id);
+    // Whoever is put in their first project hears of it at once.
+    if (on || (on === false && id !== "proyectos")) return on;
+  }
+  const open = sql<{ id: string; open: unknown }>`
+    select id, module_open(id, ${owner}) as open from app_plugin where scope = 'chosen'
+  `.then((rows) => new Map(rows.map((row) => [row.id, flag(row.open)])));
   if (places.size > MOST_PLACES) places.clear();
-  places.set(key, { at: Date.now(), on });
-  return on;
+  const mine = { at: Date.now(), open };
+  places.set(owner, mine);
+  open.catch(() => {
+    if (places.get(owner) === mine) places.delete(owner);
+  });
+  return (await open).get(id) ?? false;
 }
 
 /** The same for what is of an organization by itself, as a project. */

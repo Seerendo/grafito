@@ -3,6 +3,7 @@ import {
   HeartPulse,
   Settings,
   Stethoscope,
+  User,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -10,7 +11,7 @@ import { t } from "@/app/i18n";
 import { PERMISSION, type PermissionKey } from "@/domain/permissions";
 import { foldText } from "@/domain/search-text";
 
-export type SectionId = "patients" | "admission" | "services";
+export type SectionId = "patients" | "services";
 export type Entry = {
   id: string;
   name: string;
@@ -37,13 +38,6 @@ export const MENU: Entry[] = [
         icon: Users,
         opens: "patients",
         permission: PERMISSION.clinicUse,
-      },
-      {
-        id: "admission",
-        name: "Admisión",
-        icon: ClipboardList,
-        opens: "admission",
-        permission: PERMISSION.clinicRegister,
       },
       {
         id: "setup",
@@ -83,5 +77,28 @@ export const leaves = (entries: readonly Entry[]): Entry[] =>
 /** What somebody may open, in the order of the menu. */
 export const sectionsFor = (can: (key: PermissionKey) => boolean): SectionId[] =>
   leaves(keep(MENU, can, "")).map((entry) => entry.opens!);
-export const sectionName = (id: SectionId): string =>
-  leaves(MENU).find((entry) => entry.opens === id)!.name;
+
+/** What a tab shows, by the place of the window: a section, or one of what the sections list. */
+export type Place =
+  | { kind: "section"; id: SectionId }
+  | { kind: "patient"; id: string }
+  | { kind: "visit"; id: string };
+
+const VISIT = "visit-";
+export const visitPlace = (id: string): string => `${VISIT}${id}`;
+
+export function placeOf(key: string): Place {
+  const section = leaves(MENU).find((entry) => entry.opens === key);
+  if (section) return { kind: "section", id: section.opens! };
+  if (key.startsWith(VISIT)) return { kind: "visit", id: key.slice(VISIT.length) };
+  return { kind: "patient", id: key };
+}
+
+/** What a tab is called until it says it itself. */
+export function lookOf(key: string): { name: string; icon: LucideIcon } {
+  const place = placeOf(key);
+  if (place.kind === "patient") return { name: t("Paciente"), icon: User };
+  if (place.kind === "visit") return { name: t("Admisión"), icon: ClipboardList };
+  const { name, icon } = leaves(MENU).find((entry) => entry.opens === place.id)!;
+  return { name: t(name), icon };
+}

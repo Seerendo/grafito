@@ -1,0 +1,131 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "@/app/i18n";
+import { ColumnsButton, DataTable } from "@/components/modules/DataTable";
+import { ListPage, Said } from "@/components/modules/ListPage";
+import { Problem } from "@/components/modules/parts";
+import { useColumns } from "@/components/modules/use-columns";
+import { NotRead } from "@/components/ui/NotRead";
+import { Pager } from "@/components/ui/Pager";
+import { SearchField } from "@/components/ui/SearchField";
+import type { Admission as Admitted } from "@/domain/clinic";
+import { admissionBoard } from "@/server/clinic-admission.functions";
+import { ADMISSION_COLUMNS } from "./columns";
+import { Empty } from "./parts";
+import type { InList } from "./Patients";
+import { visitPlace } from "./sections";
+import { Steps } from "./Steps";
+
+const EVERY_MS = 30_000;
+
+/** Who is here now, or everybody who came. */
+export function Admissions({
+  orgId,
+  active,
+  seen,
+  onOpen,
+  onChanged,
+  views,
+  make,
+  all,
+}: InList & { all: boolean }) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [found, setFound] = useState<{ waiting: Admitted[]; more: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState("");
+  const chosen = useColumns("clinic-admissions", ADMISSION_COLUMNS);
+  const turn = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++turn.current;
+    const answer = await admissionBoard({ data: { orgId, all, query, page } }).catch(() => null);
+    if (mine !== turn.current) return;
+    setFailed(!answer?.ok);
+    if (answer?.ok) setFound(answer);
+  }, [orgId, all, query, page]);
+  useEffect(() => {
+    const wait = setTimeout(() => void load(), query ? 300 : 0);
+    return () => clearTimeout(wait);
+  }, [load, seen, query]);
+  // Only what is in sight is kept up to date.
+  useEffect(() => {
+    if (!active || all) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [active, all, load]);
+  return (
+    <ListPage
+      tools={
+        <>
+          {views}
+          <SearchField
+            value={query}
+            onChange={(text) => {
+              setQuery(text);
+              setPage(0);
+            }}
+            placeholder={t("Buscar por paciente")}
+            className="h-11 min-w-52 flex-1"
+          />
+          <ColumnsButton columns={ADMISSION_COLUMNS} chosen={chosen} />
+          {make}
+        </>
+      }
+      foot={
+        found && (page > 0 || found.more) ? (
+          <div className="shrink-0 border-t border-line px-3 py-1">
+            <Pager page={page} more={found.more} onPage={setPage} />
+          </div>
+        ) : null
+      }
+    >
+      <div className="flex h-full flex-col">
+        {error ? (
+          <Said>
+            <Problem>{error}</Problem>
+          </Said>
+        ) : null}
+        <div className="min-h-0 flex-1">
+          {failed && !found ? (
+            <NotRead onRetry={() => void load()} />
+          ) : !found ? (
+            <Said>
+              <p className="text-sm text-muted">{t("Cargando…")}</p>
+            </Said>
+          ) : found.waiting.length ? (
+            <DataTable
+              name="clinic-board"
+              label={t("Admisiones")}
+              columns={chosen.shown}
+              rows={found.waiting}
+              keyOf={(one) => one.id}
+              onOpen={(one) => onOpen(visitPlace(one.id))}
+              actions={(one) => (
+                <Steps
+                  admission={one}
+                  small
+                  onError={setError}
+                  onDone={async () => {
+                    await load();
+                    onChanged();
+                  }}
+                />
+              )}
+            />
+          ) : (
+            <Empty
+              text={
+                query.trim()
+                  ? t("No hay ninguna.")
+                  : all
+                    ? t("Todavía no hay admisiones.")
+                    : t("No hay nadie esperando.")
+              }
+            />
+          )}
+        </div>
+      </div>
+    </ListPage>
+  );
+}

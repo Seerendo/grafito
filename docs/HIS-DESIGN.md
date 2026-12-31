@@ -82,19 +82,18 @@ Names in the code: `clinic`. `health` is taken by the address that says whether 
 
 One window, **Salud**, with the sections on its left. Each person opens on what they do.
 
-| Section                     | Shows                                                                         | First for           |
-| --------------------------- | ----------------------------------------------------------------------------- | ------------------- |
-| **Pacientes**               | Search by name, document, date of birth or number of record; recent ones; new |                     |
-| **Admisión**                | Who has arrived, waits, is being seen; arrival, triage, discharge             | Admission           |
-| **Agenda**                  | Day and week by professional, service or room; free slots                     | Admission, doctors  |
-| **Mi consulta**             | The patients of today of whoever looks, in order                              | Doctors             |
-| **Hospitalización**         | The map of beds, each ward, what is due now                                   | Nursing             |
-| **Farmacia**                | Prescriptions to dispense                                                     | Pharmacy            |
-| **Laboratorio**, **Imagen** | Orders pending, in progress, to be validated                                  | Laboratory, imaging |
-| **Caja**                    | Open accounts                                                                 | Cash desk           |
-| **Configuración**           | Services, staff, agendas, beds, catalogues, prices, forms                     |                     |
+| Section                     | Shows                                                                                                                        | First for           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| **Pacientes**               | Search by name, document, date of birth or number of record; new. With Admisión on, also who is here now and every admission | Admission           |
+| **Agenda**                  | Day and week by professional, service or room; free slots                                                                    | Admission, doctors  |
+| **Mi consulta**             | The patients of today of whoever looks, in order                                                                             | Doctors             |
+| **Hospitalización**         | The map of beds, each ward, what is due now                                                                                  | Nursing             |
+| **Farmacia**                | Prescriptions to dispense                                                                                                    | Pharmacy            |
+| **Laboratorio**, **Imagen** | Orders pending, in progress, to be validated                                                                                 | Laboratory, imaging |
+| **Caja**                    | Open accounts                                                                                                                | Cash desk           |
+| **Configuración**           | Services, staff, agendas, beds, catalogues, prices, forms                                                                    |                     |
 
-A patient opens in a window of their own. Its header is always in sight and never scrolls: name, age, sex, document, number of record,
+A patient opens in a tab of their own. Its header is always in sight and never scrolls: name, age, sex, document, number of record,
 **allergies**, and where they are now. Two patients open at once are told apart by it, and every form that is sent shows whose it is.
 Below: summary, timeline, notes, problems, medication, results, documents, encounters.
 
@@ -334,11 +333,15 @@ Each one is of use by itself, goes off by default, and has its tests, documents 
 
 Migration `0140_clinic.sql`, of phases 0 and 1:
 
-- The family in the registry (`within`), its icon and one window with a menu on its left, a tree to which each part adds its lines: **Pacientes**, **Admisión**,
-  **Configuración → Servicios**. What is written on top finds a line, and the starred ones go first.
+- The family in the registry (`within`), its icon and one window with a menu on its left, a tree: **Pacientes** and
+  **Configuración → Servicios**. Admitting somebody is registering a patient who comes, so Admisión has no section apart: it adds to
+  **Pacientes** who is here now, every admission, and what makes them. What is written on top finds a line, and the starred ones go first.
 - **Patients**: registered once in each institution, with their documents, date of birth (exact or not), contact and who to call. One with a
   document that is there already is not made: the one who has it is offered. One who looks like another (the same names, or a name and
   the same date of birth) is asked about. Somebody not identified is registered too, and named later. Every version is kept.
+- **The window**: tabs, a menu that folds and tables whose columns are chosen, as in [MODULES-DESIGN.md](MODULES-DESIGN.md#the-window-of-a-module).
+  **Nueva admisión** finds a patient or registers one on the way. A patient and an admission open in their form; what an admission says is
+  changed while it goes on, and what it said before is kept, sealed (`0141_clinic_encounter_change.sql`).
 - **Arrivals**: service, consultation or emergency, reason, who waits (emergencies first), who is being seen, and when they left.
 - **Encryption by patient** from the first one, with search by digests, and the change of key of the installation.
 - **The log of reads**, written before the answer, that the database does not let anybody change nor delete, and seen by `clinic.supervise`.

@@ -34,8 +34,8 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 | `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
 | `inventario`     |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
 | `salud`          |                6 |      1 |                 |                 |       2 |         |           3 |       8 |
-| `salud-admision` |                5 |        |                 |                 |         |         |           1 |       2 |
-| **Total**        |          **609** | **90** |         **105** |          **33** |  **29** |  **41** |      **55** | **240** |
+| `salud-admision` |                7 |        |                 |                 |         |         |           1 |       2 |
+| **Total**        |          **611** | **90** |         **105** |          **33** |  **29** |  **41** |      **55** | **240** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -431,9 +431,9 @@ A family (`within`): its parts are shown under it, and its window has their sect
 
 Within `salud`.
 
-**Server functions** (5)
+**Server functions** (7)
 
-- `clinic-admission`: admissionBoard, moveClinicEncounter, patientEncounters, recordClinicArrival, saveClinicPatient
+- `clinic-admission`: admissionBoard, changeClinicEncounter, clinicEncounter, moveClinicEncounter, patientEncounters, recordClinicArrival, saveClinicPatient
 
 **Permissions** (1): `clinic.register`
 

@@ -167,6 +167,33 @@ already on a PDF is part of the PDF and is always seen.
 organization, transferring, encrypting and changing keys, backups, the audit, and withdrawing what was shared. A module that is
 off is not a way to keep what should be gone.
 
+### What it costs
+
+A module that is off costs nothing that grows with their number, so an installation that uses one is not slowed down by a hundred:
+
+- **Which are on** is one question to the database every 5 seconds, for all of them. For those chosen for some organizations, one more
+  for each person who asks (Projects ask again, so whoever is put in their first one hears of it at once).
+- **Background work** is in `server/module-loops.ts`: the code of a loop is not read until its module is on, and one look every 5 seconds
+  serves all that wait. Turned off later, its loop ticks and does nothing until the next start. Calls start too when one was
+  going on, for it to be ended.
+- **In the browser** each window is a download of its own, made when it is opened.
+- **Services** (Office, LaTeX, calls, email) are containers, and the app cannot stop them. `scripts/module-services.sh` stops those of
+  the modules that are off and starts those of the ones that are on ([OPERATIONS.md](OPERATIONS.md#services-of-the-modules)).
+
+At rest, nobody connected, in the test installation:
+
+| The server by itself           | All off, before | All off, now | All on, now |
+| ------------------------------ | --------------: | -----------: | ----------: |
+| Transactions a minute          |             804 |          626 |       2,107 |
+| Processor, milliseconds/minute |             629 |          502 |       1,243 |
+| Memory of the container        |           94 MB |        90 MB |      115 MB |
+
+What is left with all off is of the core: the index of the contents, notices, the queue of deletions. The four services that the script
+stops held 625 MB. Two stay: the antivirus (1 GB) is of the core, and Grafeno (600 MB) also finds what is alike for the search.
+
+Not solved: the texts in English are one download with those of every module, and the server keeps in memory what it once read.
+`module-cost.test.ts` guards the first two.
+
 **On coming back** it goes on from where it was and does not repeat the past: notices, reminders and repetitions that fell due while it
 was off are passed over, not sent all at once. The clocks of the service desk do not count that time.
 
@@ -401,8 +428,8 @@ and only administrators have its permissions (`stock.use`, `stock.move`, `stock.
 ### Families
 
 A module can be `within` another one: **Salud** and **Admisión** are the first ([HIS-DESIGN.md](HIS-DESIGN.md)). It also `needs` it, so
-with the parent off it does nothing, and **Extensiones** shows it under it. The family has one icon, and each part adds a section to its
-window for whoever has its permission.
+with the parent off it does nothing, and **Extensiones** shows it under it. The family has one icon, and each part adds to its
+window for whoever has its permission: a section, or something in one that is there.
 
 What the next one touches of the core: its entry in the registry, its line in those two files, its permissions
 (`domain/permissions.ts`), its notices (`domain/notices.ts` and the icon in the bell), its part of the personal data, what stops an
@@ -411,6 +438,19 @@ organization from being deleted, and its texts. The rest is its own: `server/<na
 
 Not made: costs and prices, serial numbers and batches, orders to suppliers, importing from a file, and tools for assistants and the
 REST API.
+
+### The window of a module
+
+Made for **Salud** and for those that come (`components/modules/`):
+
+- It takes the whole width. The menu on the left folds, and is remembered.
+- Tabs on top (`TabStrip`, `tabs.ts`): one click in the menu looks, in a tab the next click uses again; a double click keeps it. Closing
+  one goes back to the one before. They are there after reading the page again, without the names of what they show.
+- Lists are tables (`DataTable`, `use-columns.ts`): the columns are chosen and ordered, and kept in the browser. A click selects;
+  a double click, Enter or a tap opens.
+- Something new is made in the place of the list, not in a dialog, with **Volver** (`PageHead`). Going back, or closing the tab, asks only when
+  something written would be lost.
+- What there is opens in its form, which is changed right there by whoever may. Colours are those of the theme.
 
 ## 8. New modules of the ERP
 

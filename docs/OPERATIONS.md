@@ -148,6 +148,26 @@ Restoring one note doesn't require a full restore:
 - **Trash:** deleted notes stay in the trash for 30 days.
 - **History:** every note keeps its version history.
 
+## Services of the modules
+
+Office, LaTeX, video calls and email have services of their own, which go on
+taking memory with their extension off: the app cannot stop a container. After
+turning extensions on or off in **Administración → Extensiones**:
+
+```bash
+sh scripts/module-services.sh
+```
+
+It stops the services of those that are off and starts those of the ones that
+are on. Nothing is deleted. An extension cannot be turned on while its service
+does not answer, so start that one first, and then turn it on:
+
+```bash
+sh scripts/module-services.sh office   # or latex, videollamadas, correo
+```
+
+`docker compose up -d` starts them all again: run the script after it.
+
 ## First administrator
 
 Until an administrator exists, «Primera vez» asks for an installation code.

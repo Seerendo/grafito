@@ -17,7 +17,7 @@ export function SearchField({
   return (
     <label
       data-field
-      className={`flex min-w-0 items-center gap-2.5 rounded-md border border-line bg-inset px-3 text-sm ${className}`}
+      className={`flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-inset px-3 text-sm ${className}`}
     >
       <Search className="size-4 shrink-0 text-faint" aria-hidden="true" />
       <input
@@ -27,7 +27,7 @@ export function SearchField({
         placeholder={placeholder}
         aria-label={placeholder}
         autoComplete="off"
-        className="min-w-0 flex-1 bg-transparent pl-1 text-fg outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
+        className="min-w-0 flex-1 bg-transparent pl-2 text-fg caret-accent outline-none placeholder:indent-1 placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button

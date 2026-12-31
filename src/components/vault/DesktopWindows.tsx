@@ -26,17 +26,13 @@ import { PERMISSION } from "@/domain/permissions";
 import { MODULE_SCREENS } from "@/app/module-windows";
 import { isModuleWindow } from "@/domain/modules/windows";
 import type { DesktopWindow, WindowView } from "@/domain/vault/windows";
-import { AccountScreen } from "@/components/account/AccountScreen";
-import { AdminScreen } from "@/components/admin/AdminScreen";
 import { CalendarNotices } from "@/components/calendar/CalendarNotices";
-import { CalendarScreen } from "@/components/calendar/CalendarScreen";
 import { IncomingCalls } from "@/components/calls/IncomingCalls";
 import { NewVersion } from "@/components/notices/NewVersion";
 import { Stopping } from "@/components/notices/Stopping";
 import { ChatButton, ChatNotices } from "@/components/chat/ChatPresence";
 import { Bell, FreshNotices } from "@/components/notices/Bell";
 import { AccountMenu } from "@/components/chrome/ChromeHeader";
-import { MailScreen } from "@/components/mail/MailScreen";
 import { Contained } from "@/components/ui/Failure";
 import { Toaster } from "@/components/ui/Toaster";
 import { useContextMenu } from "@/components/ui/use-context-menu";
@@ -55,7 +51,23 @@ import { TrashBoard } from "./TrashBoard";
 import { WindowFrame } from "./WindowFrame";
 import { closeWindow } from "./window-label";
 
-// Its own download: whoever never opens the chat never gets it.
+// Each its own download: whoever never opens one never gets it, and one that is off neither.
+const AccountScreen = lazy(() =>
+  import("@/components/account/AccountScreen").then((module) => ({
+    default: module.AccountScreen,
+  })),
+);
+const AdminScreen = lazy(() =>
+  import("@/components/admin/AdminScreen").then((module) => ({ default: module.AdminScreen })),
+);
+const CalendarScreen = lazy(() =>
+  import("@/components/calendar/CalendarScreen").then((module) => ({
+    default: module.CalendarScreen,
+  })),
+);
+const MailScreen = lazy(() =>
+  import("@/components/mail/MailScreen").then((module) => ({ default: module.MailScreen })),
+);
 const ChatScreen = lazy(() =>
   import("@/components/chat/ChatScreen").then((module) => ({ default: module.ChatScreen })),
 );
@@ -68,6 +80,11 @@ const ProjectsScreen = lazy(() =>
 );
 const CallsScreen = lazy(() =>
   import("@/components/calls/CallsScreen").then((module) => ({ default: module.CallsScreen })),
+);
+
+/** While its code arrives. */
+const later = (screen: ReactNode) => (
+  <Suspense fallback={<Waiting text={t("Cargando…")} />}>{screen}</Suspense>
 );
 
 /**
@@ -383,16 +400,18 @@ export function WindowDesktop({
             className="absolute top-0 right-0 bottom-0 z-40 w-full max-w-96 border-l border-line bg-surface shadow-xl lg:shadow-none"
           >
             <Contained of="agenda" onFail={closeAgenda}>
-              <CalendarScreen
-                dock={{
-                  close: closeAgenda,
-                  expand: (date) => {
-                    closeAgenda();
-                    const view = { kind: "calendar", view: "day", date: dateKey(date) } as const;
-                    useDesktopWindows.getState().setView(open(view), view);
-                  },
-                }}
-              />
+              {later(
+                <CalendarScreen
+                  dock={{
+                    close: closeAgenda,
+                    expand: (date) => {
+                      closeAgenda();
+                      const view = { kind: "calendar", view: "day", date: dateKey(date) } as const;
+                      useDesktopWindows.getState().setView(open(view), view);
+                    },
+                  }}
+                />,
+              )}
             </Contained>
           </aside>
         ) : null}
@@ -587,15 +606,11 @@ function WindowBody({
         </div>
       );
     case "admin":
-      return <AdminScreen />;
+      return later(<AdminScreen />);
     case "calendar":
-      return <CalendarScreen />;
+      return later(<CalendarScreen />);
     case "chat":
-      return (
-        <Suspense fallback={<Waiting text={t("Cargando…")} />}>
-          <ChatScreen />
-        </Suspense>
-      );
+      return later(<ChatScreen />);
     case "calls":
       return (
         <Suspense fallback={<Waiting text={t("Cargando…")} />}>
@@ -617,9 +632,9 @@ function WindowBody({
       );
     }
     case "mail":
-      return <MailScreen />;
+      return later(<MailScreen />);
     case "account":
-      return <AccountScreen key={refreshed} />;
+      return later(<AccountScreen key={refreshed} />);
     case "graph":
       return <Fragment key={refreshed}>{renderGraph(view.shareId)}</Fragment>;
   }

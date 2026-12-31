@@ -191,6 +191,6 @@ export async function setExtension(
       return { ok: false, error: check.detail || "La comprobación falló." };
   }
   await sql`update app_plugin set enabled = ${enabled} where id = ${id}`;
-  forgetExtensionChoice(id);
+  forgetExtensionChoice();
   return { ok: true };
 }

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { PATIENT_ORDERS } from "@/domain/clinic";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { centresOf, clinicDoor } from "@/server/clinic/door";
 import { findPatients, readAccesses, readPatient } from "@/server/clinic/patients";
@@ -20,7 +21,12 @@ export const clinicReach = createServerFn({ method: "GET" })
   );
 
 // What is looked for is of a patient: in the body, and not in an address that is written down.
-const findShape = z.object({ orgId: id, query: z.string().max(120).default("") });
+const findShape = z.object({
+  orgId: id,
+  query: z.string().max(120).default(""),
+  order: z.enum(PATIENT_ORDERS).default("-updated"),
+  page: z.number().int().min(0).max(10_000).default(0),
+});
 export const clinicPatients = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => findShape.parse(input))

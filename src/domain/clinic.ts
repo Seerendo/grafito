@@ -42,7 +42,11 @@ export type Patient = PatientData & {
   id: string;
   number: number;
   version: number;
+  createdAt: number;
+  updatedAt: number;
 };
+export const PATIENT_ORDERS = ["-updated", "updated", "number", "-number"] as const;
+export type PatientOrder = (typeof PATIENT_ORDERS)[number];
 
 /** Where people are cared for, and the institution its patients are of. */
 export type ClinicCentre = { id: string; name: string; institution: string };
@@ -71,6 +75,7 @@ export const NEXT: Record<EncounterStatus, readonly EncounterStatus[]> = {
 };
 export type Encounter = {
   id: string;
+  serviceId: string;
   service: string;
   centre: string;
   kind: EncounterKind;
@@ -81,6 +86,17 @@ export type Encounter = {
   endedAt: number | null;
 };
 
+/** One that is with its patient, as it is listed. */
+export type Admission = Encounter & { patient: Patient };
+/** What was done in it: a step, or a change of what it says. */
+export type EncounterEvent = {
+  seq: number;
+  status: EncounterStatus | "changed";
+  actor: string;
+  at: number;
+};
+export const isOpen = (status: EncounterStatus): boolean => NEXT[status].length > 0;
+
 /** What the log of accesses says was done. */
 export const ACCESS_NAMES: Record<string, string> = {
   open: "Abrió sus datos",
@@ -90,6 +106,7 @@ export const ACCESS_NAMES: Record<string, string> = {
   change: "Cambió sus datos",
   arrive: "Registró una llegada",
   move: "Cambió el estado de una atención",
+  edit: "Cambió los datos de una atención",
 };
 export type ClinicAccess = { seq: number; action: string; actor: string; at: number };
 

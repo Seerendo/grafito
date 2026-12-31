@@ -1,72 +1,160 @@
-import { useEffect, useRef, useState } from "react";
+import { ClipboardPlus, UserPlus } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
-import { LIST } from "@/components/modules/text";
+import { useCan } from "@/app/permissions";
+import { ColumnsButton, DataTable } from "@/components/modules/DataTable";
+import { ListPage, Said } from "@/components/modules/ListPage";
+import { PLAIN, PRIMARY } from "@/components/modules/text";
+import { useColumns } from "@/components/modules/use-columns";
 import { NotRead } from "@/components/ui/NotRead";
-import type { Patient } from "@/domain/clinic";
-import { clinicPatients } from "@/server/clinic.functions";
+import { Pager } from "@/components/ui/Pager";
+import { SearchField } from "@/components/ui/SearchField";
+import type { PatientOrder } from "@/domain/clinic";
+import { PERMISSION } from "@/domain/permissions";
+import { Admissions } from "./Admissions";
+import type { InTab } from "./ClinicScreen";
+import { PATIENT_COLUMNS } from "./columns";
+import { Making, type Made } from "./Making";
 import { Empty } from "./parts";
-import { aboutOf, nameOf } from "./text";
+import { usePatients } from "./use-patients";
 
-/** The patients that match, or the last ones when nothing is written. */
-export function Patients({
-  orgId,
-  query,
-  seen,
-  onOpen,
-}: {
-  orgId: string;
-  query: string;
-  seen: number;
-  onOpen: (id: string) => void;
-}) {
-  const [found, setFound] = useState<{ patients: Patient[]; more: boolean } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [again, setAgain] = useState(0);
-  const turn = useRef(0);
-  useEffect(() => {
-    const mine = ++turn.current;
-    // While somebody writes, only the last one is asked for.
-    const wait = setTimeout(
-      () =>
-        void clinicPatients({ data: { orgId, query } })
-          .catch(() => null)
-          .then((answer) => {
-            if (mine !== turn.current) return;
-            setFailed(!answer?.ok);
-            if (answer?.ok) setFound(answer);
-          }),
-      query ? 300 : 0,
-    );
-    return () => clearTimeout(wait);
-  }, [orgId, query, seen, again]);
-  if (failed) return <NotRead onRetry={() => setAgain((count) => count + 1)} />;
-  if (!found) return <p className="text-sm text-muted">{t("Cargando…")}</p>;
-  if (!found.patients.length)
-    return <Empty text={query.trim() ? t("No hay ninguno.") : t("Todavía no hay pacientes.")} />;
-  return (
-    <div className="space-y-2">
-      <ul data-ui="clinic-patients" className={LIST}>
-        {found.patients.map((patient) => (
-          <li key={patient.id}>
-            <button
-              type="button"
-              onClick={() => onOpen(patient.id)}
-              className="flex w-full items-center gap-4 px-4 py-3 text-left text-sm hover:bg-elevated"
-            >
-              <span className="w-16 shrink-0 font-mono text-xs text-muted">{patient.number}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium [overflow-wrap:anywhere]">
-                  {nameOf(patient)}
-                </span>
-                <span className="text-xs text-muted">{aboutOf(patient)}</span>
-              </span>
-            </button>
-          </li>
+const VIEWS = [
+  ["patients", "Todos"],
+  ["here", "Aquí ahora"],
+  ["visits", "Admisiones"],
+] as const;
+type View = (typeof VIEWS)[number][0];
+const STORE = "grafito-clinic-view";
+const readView = (): View => {
+  try {
+    const saved = localStorage.getItem(STORE);
+    return VIEWS.find(([id]) => id === saved)?.[0] ?? "patients";
+  } catch {
+    return "patients";
+  }
+};
+
+/** The patients: all of them, those who are here now, and each time they came. */
+export function Patients(tab: InTab) {
+  const registers = useCan(PERMISSION.clinicRegister);
+  const [wanted, setView] = useState(readView);
+  const [making, setMaking] = useState<Made | null>(null);
+  const view = registers ? wanted : "patients";
+  const pick = (next: View) => {
+    setView(next);
+    try {
+      localStorage.setItem(STORE, next);
+    } catch {
+      // It stays for as long as the window.
+    }
+  };
+  const list = {
+    ...tab,
+    active: tab.active && !making,
+    views: registers ? (
+      <div
+        role="group"
+        aria-label={t("Mostrar")}
+        className="flex shrink-0 rounded-md border border-line bg-inset p-1"
+      >
+        {VIEWS.map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            onClick={() => pick(id)}
+            className="h-9 rounded px-3 text-sm text-muted hover:text-fg aria-pressed:bg-accent aria-pressed:text-accent-fg"
+          >
+            {t(name)}
+          </button>
         ))}
-      </ul>
-      {found.more && query.trim() ? (
-        <p className="text-xs text-muted">{t("Hay más. Escribe algo más para encontrarlo.")}</p>
-      ) : null}
-    </div>
+      </div>
+    ) : null,
+    make: registers ? (
+      <>
+        <button type="button" onClick={() => setMaking("visit")} className={PLAIN}>
+          <ClipboardPlus className="size-4" aria-hidden="true" />
+          {t("Nueva admisión")}
+        </button>
+        <button type="button" onClick={() => setMaking("patient")} className={PRIMARY}>
+          <UserPlus className="size-4" aria-hidden="true" />
+          {t("Nuevo paciente")}
+        </button>
+      </>
+    ) : null,
+  };
+  return (
+    <>
+      {making ? <Making what={making} tab={tab} onBack={() => setMaking(null)} /> : null}
+      <div className={making ? "hidden" : "h-full"}>
+        {view === "patients" ? (
+          <PatientList {...list} />
+        ) : (
+          <Admissions key={view} {...list} all={view === "visits"} />
+        )}
+      </div>
+    </>
+  );
+}
+
+/** What each of the lists is given besides: which one it is, and what is made from it. */
+export type InList = InTab & { views: ReactNode; make: ReactNode };
+
+function PatientList({ orgId, seen, onOpen, views, make }: InList) {
+  const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<PatientOrder>("-updated");
+  const [page, setPage] = useState(0);
+  const chosen = useColumns("clinic-patients", PATIENT_COLUMNS);
+  const { found, failed, retry } = usePatients(orgId, { query, order, page }, seen);
+  return (
+    <ListPage
+      tools={
+        <>
+          {views}
+          <SearchField
+            value={query}
+            onChange={(text) => {
+              setQuery(text);
+              setPage(0);
+            }}
+            placeholder={t("Buscar paciente")}
+            className="h-11 min-w-52 flex-1"
+          />
+          <ColumnsButton columns={PATIENT_COLUMNS} chosen={chosen} />
+          {make}
+        </>
+      }
+      foot={
+        found && (page > 0 || found.more) ? (
+          <div className="shrink-0 border-t border-line px-3 py-1">
+            <Pager page={page} more={found.more} onPage={setPage} />
+          </div>
+        ) : null
+      }
+    >
+      {failed ? (
+        <NotRead onRetry={retry} />
+      ) : !found ? (
+        <Said>
+          <p className="text-sm text-muted">{t("Cargando…")}</p>
+        </Said>
+      ) : found.patients.length ? (
+        <DataTable
+          name="clinic-patients"
+          label={t("Pacientes")}
+          columns={chosen.shown}
+          rows={found.patients}
+          keyOf={(one) => one.id}
+          onOpen={(one) => onOpen(one.id)}
+          order={order}
+          onOrder={(next) => {
+            setOrder(next as PatientOrder);
+            setPage(0);
+          }}
+        />
+      ) : (
+        <Empty text={query.trim() ? t("No hay ninguno.") : t("Todavía no hay pacientes.")} />
+      )}
+    </ListPage>
   );
 }

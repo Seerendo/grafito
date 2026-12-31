@@ -150,10 +150,12 @@ export function MoveForm({
   const held = (placeId: string) =>
     item.levels.find((level) => level.placeId === placeId)?.quantity ?? 0;
   const [kind, setKind] = useState<MoveKind>("in");
-  const [from, setFrom] = useState(item.levels[0]?.placeId ?? inUse[0]?.id ?? "");
-  const [to, setTo] = useState(
-    () => inUse.find((place) => place.id !== item.levels[0]?.placeId)?.id ?? inUse[0]?.id ?? "",
-  );
+  const [chosenFrom, setFrom] = useState("");
+  const [chosenTo, setTo] = useState("");
+  // Until they are chosen they follow what there is, that may still be on its way.
+  const from = chosenFrom || (item.levels[0]?.placeId ?? inUse[0]?.id ?? "");
+  const other = kind === "transfer" ? inUse.find((place) => place.id !== from)?.id : from;
+  const to = chosenTo || (other ?? "");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const { busy, error, setError, send } = useSending(onSaved);

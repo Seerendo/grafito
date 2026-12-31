@@ -307,6 +307,10 @@ own can be turned on with it:
 docker compose -f docker-compose.yml -f docker-compose.core.yml up -d --build
 ```
 
+In an installation that is already running, `sh scripts/module-services.sh`
+stops the services of the extensions that are off
+([details](docs/OPERATIONS.md#services-of-the-modules)).
+
 Without that file, everything starts again. `docker-compose.yml` has not
 changed: whoever updates keeps every service.
 

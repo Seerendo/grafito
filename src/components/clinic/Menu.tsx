@@ -15,15 +15,18 @@ const readStarred = (): string[] => {
   }
 };
 
-/** The tree on the left: what is written on top finds a line, and the starred ones go first. */
+/**
+ * The tree on the left: what is written on top finds a line, and the starred ones go first. A
+ * click looks at one, and a double click keeps it in its tab.
+ */
 export function Menu({
   section,
   can,
   onPick,
 }: {
-  section: SectionId;
+  section: SectionId | null;
   can: (key: PermissionKey) => boolean;
-  onPick: (id: SectionId) => void;
+  onPick: (id: SectionId, keep: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [closed, setClosed] = useState<string[]>([]);
@@ -54,18 +57,24 @@ export function Menu({
               aria-hidden="true"
               className={`size-3.5 shrink-0 text-faint ${opens ? "invisible" : ""} ${open ? "rotate-90" : ""}`}
             />
-            <Icon aria-hidden="true" className="size-4 shrink-0 text-teal-500" />
+            <Icon
+              aria-hidden="true"
+              className={`size-4 shrink-0 ${current ? "text-accent" : "text-muted"}`}
+            />
             <span className="truncate">{t(name)}</span>
           </>
         );
         return (
           <li key={id}>
             {opens ? (
-              <div className={`flex ${current ? "bg-teal-500/20" : "hover:bg-elevated"}`}>
+              <div
+                className={`flex ${current ? "bg-accent/15 shadow-[inset_2px_0_0_var(--color-accent)]" : "hover:bg-elevated"}`}
+              >
                 <button
                   type="button"
                   aria-current={current ? "page" : undefined}
-                  onClick={() => onPick(opens)}
+                  onClick={() => onPick(opens, false)}
+                  onDoubleClick={() => onPick(opens, true)}
                   style={pad}
                   className={`${row} min-w-0 flex-1 gap-1.5 text-left`}
                 >
@@ -81,7 +90,7 @@ export function Menu({
                 >
                   <Star
                     aria-hidden="true"
-                    className={`size-4 ${starred.includes(id) ? "fill-amber-400 text-amber-500" : "text-faint"}`}
+                    className={`size-4 ${starred.includes(id) ? "fill-accent text-accent" : "text-faint"}`}
                   />
                 </button>
               </div>
@@ -106,7 +115,7 @@ export function Menu({
   const first = leaves(shown).filter((entry) => starred.includes(entry.id));
   return (
     <nav aria-label={t("Salud")} className="flex h-full min-h-0 flex-col">
-      <label className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-inset px-3 @3xl:h-9">
+      <label className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-inset px-3 @3xl:h-9">
         <Search aria-hidden="true" className="size-4 shrink-0 text-faint" />
         <input
           type="search"
@@ -115,7 +124,7 @@ export function Menu({
           placeholder={t("Buscar en el menú")}
           aria-label={t("Buscar en el menú")}
           autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint"
+          className="min-w-0 flex-1 bg-transparent pl-2 text-sm caret-accent outline-none placeholder:indent-1 placeholder:text-faint"
         />
       </label>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">

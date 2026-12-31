@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { t } from "@/app/i18n";
-import { Actions, Field, Problem } from "@/components/modules/parts";
+import { Field, PageHead, Part, Problem } from "@/components/modules/parts";
 import { useSending } from "@/components/modules/sending";
-import { Modal } from "@/components/ui/Modal";
+import { useUnsaved } from "@/components/modules/tabs";
+import { PRIMARY } from "@/components/modules/text";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import {
@@ -10,139 +11,117 @@ import {
   KIND_NAMES,
   type ClinicService,
   type EncounterKind,
-  type Patient,
 } from "@/domain/clinic";
-import { uuid } from "@/lib/uuid";
-import { clinicServices, saveClinicService } from "@/server/clinic.functions";
-import { recordClinicArrival } from "@/server/clinic-admission.functions";
-import { nameOf } from "./text";
+import { saveClinicService } from "@/server/clinic.functions";
 
-type Props = { orgId: string; onClose: () => void; onSaved: () => void };
+export type VisitData = { serviceId: string; kind: EncounterKind; reason: string };
 
-export function ArrivalForm({ orgId, patient, onClose, onSaved }: Props & { patient: Patient }) {
-  const [id] = useState(uuid);
-  const [services, setServices] = useState<ClinicService[] | null>(null);
-  const [serviceId, setServiceId] = useState("");
-  const [kind, setKind] = useState<EncounterKind>("ambulatory");
-  const [reason, setReason] = useState("");
-  const { busy, error, setError, send } = useSending(onSaved);
-  useEffect(() => {
-    let on = true;
-    void clinicServices({ data: { orgId } })
-      .catch(() => null)
-      .then((answer) => {
-        if (!on) return;
-        if (!answer?.ok) return setError(t(answer?.error ?? "No se pudo completar."));
-        const used = answer.services.filter((one) => !one.archived);
-        setServices(used);
-        setServiceId(used[0]?.id ?? "");
-      });
-    return () => {
-      on = false;
-    };
-  }, [orgId, setError]);
+/** What an admission says, being made or already there. */
+export function VisitFields({
+  services,
+  data,
+  onChange,
+}: {
+  services: ClinicService[];
+  data: VisitData;
+  onChange: (change: Partial<VisitData>) => void;
+}) {
   return (
-    <Modal title={t("Registrar llegada")} onClose={onClose} keepOpen>
-      <form
-        className="space-y-3"
-        onSubmit={(event) =>
-          void send(event, () =>
-            recordClinicArrival({
-              data: { id, orgId, patientId: patient.id, serviceId, kind, reason },
-            }),
-          )
-        }
-      >
-        <p className="text-sm font-medium [overflow-wrap:anywhere]">
-          {nameOf(patient)}{" "}
-          <span className="font-normal text-muted">{t("N.º {0}", { 0: patient.number })}</span>
-        </p>
-        {services && !services.length ? (
-          <p className="text-sm text-muted">{t("Todavía no hay servicios.")}</p>
-        ) : (
-          <>
-            <Field label={t("Servicio")}>
-              <Select value={serviceId} onChange={setServiceId}>
-                {(services ?? []).map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("Tipo de atención")}>
-              <Select value={kind} onChange={(value) => setKind(value as EncounterKind)}>
-                {ENCOUNTER_KINDS.map((one) => (
-                  <option key={one} value={one}>
-                    {t(KIND_NAMES[one])}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("Motivo")}>
-              <textarea
-                value={reason}
-                maxLength={500}
-                rows={3}
-                onChange={(event) => setReason(event.target.value)}
-                className="w-full rounded-md border border-line bg-inset px-3 py-2 text-fg"
-              />
-            </Field>
-          </>
-        )}
-        <Problem>{error}</Problem>
-        <Actions
-          busy={busy || !serviceId}
-          onCancel={onClose}
-          save={t("Registrar")}
-          cancel={t("Cancelar")}
-        />
-      </form>
-    </Modal>
+    <div className="grid gap-3 @lg:grid-cols-2">
+      <Field label={t("Servicio")}>
+        <Select value={data.serviceId} onChange={(serviceId) => onChange({ serviceId })}>
+          {services.map((one) => (
+            <option key={one.id} value={one.id}>
+              {one.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label={t("Tipo de atención")}>
+        <Select value={data.kind} onChange={(kind) => onChange({ kind: kind as EncounterKind })}>
+          {ENCOUNTER_KINDS.map((one) => (
+            <option key={one} value={one}>
+              {t(KIND_NAMES[one])}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div className="@lg:col-span-2">
+        <Field label={t("Motivo")}>
+          <textarea
+            value={data.reason}
+            maxLength={500}
+            rows={4}
+            onChange={(event) => onChange({ reason: event.target.value })}
+            className="w-full rounded-md border border-line bg-inset px-3 py-2 text-fg"
+          />
+        </Field>
+      </div>
+    </div>
   );
 }
 
+/** A service of a centre, new or to be changed, in the place of their list. */
 export function ServiceForm({
   orgId,
   service,
-  onClose,
+  onBack,
   onSaved,
-}: Props & { service?: ClinicService }) {
-  const [name, setName] = useState(service?.name ?? "");
-  const [archived, setArchived] = useState(service?.archived ?? false);
+  onTell,
+}: {
+  orgId: string;
+  service?: ClinicService;
+  onBack: () => void;
+  onSaved: () => void;
+  onTell: (change: { dirty: boolean }) => void;
+}) {
+  const had = { name: service?.name ?? "", archived: service?.archived ?? false };
+  const [name, setName] = useState(had.name);
+  const [archived, setArchived] = useState(had.archived);
   const { busy, error, send } = useSending(onSaved);
+  const dirty = name !== had.name || archived !== had.archived;
+  useUnsaved(dirty, onTell);
   return (
-    <Modal title={service ? t("Editar servicio") : t("Nuevo servicio")} onClose={onClose} keepOpen>
-      <form
-        className="space-y-3"
-        onSubmit={(event) =>
-          void send(event, () =>
-            saveClinicService({
-              data: { ...(service ? { id: service.id } : {}), orgId, name, archived },
-            }),
-          )
-        }
-      >
-        <TextField
-          label={t("Nombre")}
-          value={name}
-          onChange={setName}
-          autoComplete="off"
-          autoFocus
-        />
-        {service ? (
-          <label className="flex min-h-11 items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              checked={archived}
-              onChange={(event) => setArchived(event.target.checked)}
-            />
-            {t("Archivado")}
-          </label>
-        ) : null}
+    <form
+      data-ui="clinic-service-form"
+      className="flex h-full flex-col"
+      onSubmit={(event) =>
+        void send(event, () =>
+          saveClinicService({
+            data: { ...(service ? { id: service.id } : {}), orgId, name, archived },
+          }),
+        )
+      }
+    >
+      <PageHead title={service ? service.name : t("Nuevo servicio")} dirty={dirty} onBack={onBack}>
+        <button type="submit" disabled={busy || !dirty} className={PRIMARY}>
+          {t("Guardar")}
+        </button>
+      </PageHead>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <Problem>{error}</Problem>
-        <Actions busy={busy} onCancel={onClose} save={t("Guardar")} cancel={t("Cancelar")} />
-      </form>
-    </Modal>
+        <div className="grid items-start gap-4 @4xl:grid-cols-2">
+          <Part title={t("Servicio")}>
+            <TextField
+              label={t("Nombre")}
+              value={name}
+              onChange={setName}
+              autoComplete="off"
+              autoFocus
+            />
+            {service ? (
+              <label className="flex min-h-11 items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={archived}
+                  onChange={(event) => setArchived(event.target.checked)}
+                />
+                {t("Archivado")}
+              </label>
+            ) : null}
+          </Part>
+        </div>
+      </div>
+    </form>
   );
 }

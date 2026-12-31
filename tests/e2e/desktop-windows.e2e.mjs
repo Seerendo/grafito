@@ -361,9 +361,7 @@ for (const engine of engines) {
       await themes.waitFor();
       const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? "");
       const before = await theme();
-      const others = themes.locator(
-        'button[aria-pressed="false"], [role="radio"][aria-checked="false"]',
-      );
+      const others = themes.locator('.theme-card[aria-pressed="false"]');
       await others.first().click();
       await until(async () => (await theme()) !== before, "otro tema");
       const picked = await theme();

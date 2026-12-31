@@ -53,6 +53,8 @@ import {
 const SLICE_MS = Number(process.env.MAIL_SYNC_SLICE_SECONDS || 25) * 1000;
 const MAX_MESSAGES = Number(process.env.MAIL_SYNC_BATCH || 400);
 const POLL_MS = 2000;
+/** With Correo off there is only what was asked to be deleted, and a message wakes it anyway. */
+const REST_MS = 30_000;
 const BEAT_MS = 10_000;
 const BEAT_FILE = "/tmp/mail-sync-beat";
 const GC_MS = 7 * 86_400_000;
@@ -125,8 +127,9 @@ export class MailWorker {
       while (this.running) {
         await this.sendDue().catch((error) => this.fail("scheduled", error));
         await this.fill();
+        const on = await extensionChosen(this.sql, "correo").catch(() => true);
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, POLL_MS);
+          const timer = setTimeout(resolve, on ? POLL_MS : REST_MS);
           this.wake = () => {
             clearTimeout(timer);
             resolve();

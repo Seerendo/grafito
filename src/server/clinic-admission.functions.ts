@@ -5,8 +5,10 @@ import { storableText } from "@/domain/storable";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { clinicDoor } from "@/server/clinic/door";
 import {
+  changeEncounter,
   moveEncounter,
   readBoard,
+  readEncounter,
   readEncounters,
   recordArrival,
 } from "@/server/clinic/encounters";
@@ -50,11 +52,18 @@ export const saveClinicPatient = createServerFn({ method: "POST" })
   .validator((input: unknown) => patientShape.parse(input))
   .handler(clinicDoor("salud-admision", patientShape, savePatient));
 
-const orgShape = z.object({ orgId: id });
-export const admissionBoard = createServerFn({ method: "GET" })
+// What is looked for is of a patient: in the body, and not in an address that is written down.
+const boardShape = z.object({
+  orgId: id,
+  /** Those that ended too. */
+  all: z.boolean().default(false),
+  query: z.string().max(120).default(""),
+  page: z.number().int().min(0).max(10_000).default(0),
+});
+export const admissionBoard = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => orgShape.parse(input))
-  .handler(clinicDoor("salud-admision", orgShape, (context, ask) => readBoard(context, ask.orgId)));
+  .validator((input: unknown) => boardShape.parse(input))
+  .handler(clinicDoor("salud-admision", boardShape, readBoard));
 
 const oneShape = z.object({ id });
 export const patientEncounters = createServerFn({ method: "GET" })
@@ -62,6 +71,13 @@ export const patientEncounters = createServerFn({ method: "GET" })
   .validator((input: unknown) => oneShape.parse(input))
   .handler(
     clinicDoor("salud-admision", oneShape, (context, ask) => readEncounters(context, ask.id)),
+  );
+
+export const clinicEncounter = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => oneShape.parse(input))
+  .handler(
+    clinicDoor("salud-admision", oneShape, (context, ask) => readEncounter(context, ask.id)),
   );
 
 const arrivalShape = z.object({
@@ -82,3 +98,15 @@ export const moveClinicEncounter = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => moveShape.parse(input))
   .handler(clinicDoor("salud-admision", moveShape, moveEncounter));
+
+const changeShape = z.object({
+  id,
+  seq: z.number().int().positive(),
+  serviceId: id,
+  kind: z.enum(ENCOUNTER_KINDS),
+  reason: line(500),
+});
+export const changeClinicEncounter = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => changeShape.parse(input))
+  .handler(clinicDoor("salud-admision", changeShape, changeEncounter));

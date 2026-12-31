@@ -6,6 +6,7 @@ import {
   type ClinicAccess,
   type Patient,
   type PatientData,
+  type PatientOrder,
 } from "@/domain/clinic";
 import { foldText } from "@/domain/search-text";
 import { PERMISSION } from "@/domain/permissions";
@@ -14,27 +15,39 @@ import { centresOf, ClinicError, requireCentre, requireKey, wasSeen } from "./do
 import type { ClinicContext } from "./door";
 import { digester, newKey, openKey, seal, sealKey, unseal, type PatientKey } from "./seal";
 
-const PAGE = 30;
+const PAGE = 50;
 const GONE = "Ese paciente no está.";
 
-type Row = {
+export type PatientRow = {
   id: string;
   org: string;
   number: unknown;
   version: unknown;
   key: string;
   data: string;
+  created: unknown;
+  updated: unknown;
 };
-const patientOf = (row: Row): Patient => {
+type Row = PatientRow;
+export const patientOf = (row: Row): Patient => {
   const data = JSON.parse(unseal(openKey(row.id, row.key), "data", row.data)) as PatientData;
-  return { ...data, id: row.id, number: Number(row.number), version: Number(row.version) };
+  return {
+    ...data,
+    id: row.id,
+    number: Number(row.number),
+    version: Number(row.version),
+    createdAt: Number(row.created),
+    updatedAt: Number(row.updated),
+  };
 };
-const lines = (values: readonly string[]) => values.join("\n");
+export const lines = (values: readonly string[]) => values.join("\n");
 
 /** Of an institution, those that have every term. */
 async function having(sql: Sql, org: string, digests: string[], most: number): Promise<Row[]> {
   return sql<Row>`
-    select p.id, p.org_id as org, p.number, p.version, p.key, p.data from clinic_patient p
+    select p.id, p.org_id as org, p.number, p.version, p.key, p.data,
+      p.created_at as created, p.updated_at as updated
+    from clinic_patient p
     where p.org_id = ${org} and p.id in (
       select t.patient_id from clinic_patient_term t
       where t.digest = any(string_to_array(${lines(digests)}, E'\\n'))
@@ -42,30 +55,54 @@ async function having(sql: Sql, org: string, digests: string[], most: number): P
     order by p.updated_at desc, p.id limit ${most}`;
 }
 
+/** What is written to look for a patient: the digests they must have, and the number it may be. */
+export async function searchFor(sql: Sql, institution: string, text: string) {
+  const digest = await digester(sql, institution);
+  return {
+    digests: (searchTerms(text) ?? []).map(digest),
+    // A number alone is also that of a record.
+    number: /^\d{1,12}$/.test(text) ? text : null,
+  };
+}
+
+const ORDERS: Record<PatientOrder, string> = {
+  "-updated": "p.updated_at desc",
+  updated: "p.updated_at",
+  number: "p.number",
+  "-number": "p.number desc",
+};
+
 export async function findPatients(
   context: ClinicContext,
-  { orgId, query }: { orgId: string; query: string },
+  {
+    orgId,
+    query,
+    order = "-updated",
+    page = 0,
+  }: { orgId: string; query: string; order?: PatientOrder; page?: number },
 ) {
   const { sql, actor } = context;
   const { institution } = await requireCentre(context, orgId);
   const text = query.trim();
-  let rows: Row[];
-  if (!text)
-    rows = await sql<Row>`
-      select id, org_id as org, number, version, key, data from clinic_patient
-      where org_id = ${institution} order by updated_at desc, id limit ${PAGE + 1}`;
-  else {
-    const terms = searchTerms(text);
-    const digest = await digester(sql, institution);
-    rows = terms ? await having(sql, institution, terms.map(digest), PAGE + 1) : [];
-    // A number alone is also that of a record.
-    if (/^\d{1,12}$/.test(text)) {
-      const [one] = await sql<Row>`
-        select id, org_id as org, number, version, key, data from clinic_patient
-        where org_id = ${institution} and number = ${text}::bigint`;
-      if (one) rows = [one, ...rows.filter((row) => row.id !== one.id)];
-    }
-  }
+  const { digests, number } = text
+    ? await searchFor(sql, institution, text)
+    : { digests: [], number: null };
+  if (text && !digests.length && !number) return { patients: [], more: false };
+  const rows = await sql.query<Row>(
+    `select p.id, p.org_id as org, p.number, p.version, p.key, p.data,
+       p.created_at as created, p.updated_at as updated
+     from clinic_patient p where p.org_id = $1 ${
+       text
+         ? `and (p.number = $4::bigint or ($5::int > 0 and p.id in (
+              select t.patient_id from clinic_patient_term t
+              where t.digest = any(string_to_array($6, E'\\n'))
+              group by t.patient_id having count(*) = $5::int)))`
+         : ""
+     }
+     order by ${text ? "(p.number = $4::bigint) is true desc, " : ""}${ORDERS[order]}, p.id
+     limit $2::int offset $3::int`,
+    [institution, PAGE + 1, page * PAGE, ...(text ? [number, digests.length, lines(digests)] : [])],
+  );
   const patients = rows.slice(0, PAGE).map(patientOf);
   if (patients.length)
     await wasSeen(sql, actor, { orgId, action: text ? "search" : "list", shown: patients.length });
@@ -79,7 +116,9 @@ export async function patientFor(
   tx: Sql = context.sql,
 ): Promise<{ row: Row; key: PatientKey; orgId: string }> {
   const [row] = await tx<Row>`
-    select id, org_id as org, number, version, key, data from clinic_patient where id = ${id}`;
+    select id, org_id as org, number, version, key, data, created_at as created,
+      updated_at as updated
+    from clinic_patient where id = ${id}`;
   const centre = row && (await centresOf(context)).find((one) => one.institution === row.org);
   if (!row || !centre) throw new ClinicError(GONE);
   return { row, key: openKey(row.id, row.key), orgId: centre.id };
@@ -137,7 +176,9 @@ export async function savePatient(
       const [book] = await tx<{ last: unknown }>`
         select last_number as last from clinic_institution where org_id = ${institution} for update`;
       const [had] = await tx<Row>`
-        select id, org_id as org, number, version, key, data from clinic_patient where id = ${id}`;
+        select id, org_id as org, number, version, key, data, created_at as created,
+      updated_at as updated
+    from clinic_patient where id = ${id}`;
       if (had && had.org !== institution) throw new ClinicError(GONE);
       if (!version && had) return { id, similar: [] as Patient[], taken: false };
       if (version && !had) throw new ClinicError(GONE);
@@ -145,7 +186,8 @@ export async function savePatient(
         throw new ClinicError("Otra persona cambió estos datos. Ábrelos de nuevo.");
       const [other] = papers.length
         ? await tx<Row>`
-            select p.id, p.org_id as org, p.number, p.version, p.key, p.data
+            select p.id, p.org_id as org, p.number, p.version, p.key, p.data,
+              p.created_at as created, p.updated_at as updated
             from clinic_patient_document d join clinic_patient p on p.id = d.patient_id
             where d.org_id = ${institution} and d.patient_id <> ${id}
               and d.digest = any(string_to_array(${lines(papers)}, E'\\n')) limit 1`

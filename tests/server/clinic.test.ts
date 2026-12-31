@@ -249,6 +249,68 @@ test("they come, are cared for and go, one step at a time", async () => {
   await good("ada", "recordClinicArrival", { ...arrival, id: randomUUID() });
 });
 
+test("the admissions: those here now or all, found by their patient, a page at a time", async () => {
+  const board = async (more: object = {}, who = "ada") =>
+    good(who, "admissionBoard", { orgId: "norte", ...more });
+  const of = (answer: any) => answer.waiting.map((one: any) => one.patient.given).sort();
+  assert.deepEqual(of(await board()), ["Elisa", "Nemo"]);
+  assert.deepEqual(of(await board({ all: true })), ["Elisa", "Elisa", "Nemo"]);
+  assert.deepEqual(of(await board({ all: true, query: "0102-03" })), ["Elisa", "Elisa"]);
+  assert.deepEqual(of(await board({ query: "1" })), ["Elisa"], "by their number");
+  assert.deepEqual(of(await board({ query: "nadie" })), []);
+  assert.deepEqual(of(await board({ page: 1 })), []);
+  await bad("eva", "admissionBoard", { orgId: "norte", all: true }, /acceso/);
+  const numbers = async (order: string) =>
+    (await good("ada", "clinicPatients", { orgId: "norte", order })).patients.map(
+      (one: any) => one.number,
+    );
+  assert.deepEqual(await numbers("number"), [1, 2, 3]);
+  assert.deepEqual(await numbers("-number"), [3, 2, 1]);
+  await assert.rejects(numbers("data"));
+});
+
+test("what an admission says is changed while it goes on, and what it said is kept", async () => {
+  const { waiting } = await good("ada", "admissionBoard", { orgId: "norte", query: "elisa" });
+  const id = waiting[0].id;
+  const read = () => good("ada", "clinicEncounter", { id });
+  const first = await read();
+  assert.deepEqual(
+    [first.admission.patient.given, first.admission.reason, first.orgId, first.events.length],
+    ["Elisa", "Dolor inventado", "norte", 1],
+  );
+  const change = {
+    id,
+    seq: first.events[0].seq,
+    serviceId: service,
+    kind: "emergency",
+    reason: "Dolor en otra parte",
+  };
+  await bad("leo", "clinicEncounter", { id }, /rol/);
+  await bad("eva", "clinicEncounter", { id }, /no está/);
+  await bad("leo", "changeClinicEncounter", change, /rol/);
+  await bad("eva", "changeClinicEncounter", change, /no está/);
+  await bad("ada", "changeClinicEncounter", { ...change, serviceId: "x" }, /servicio/);
+  await good("ada", "changeClinicEncounter", change);
+  await bad("ada", "changeClinicEncounter", change, /Otra persona/);
+  const now = await read();
+  assert.deepEqual(
+    [now.admission.kind, now.admission.reason, now.events[0].status, now.admission.status],
+    ["emergency", "Dolor en otra parte", "changed", "arrived"],
+  );
+  const [{ before }] = (await sql`
+    select before from clinic_encounter_event where seq = ${now.events[0].seq}`) as any;
+  assert.ok(before);
+  assert.equal(before.includes("Dolor"), false);
+  const ended = (await good("ada", "patientEncounters", { id: elsa })).encounters.at(-1);
+  const { events } = await good("ada", "clinicEncounter", { id: ended.id });
+  await bad(
+    "ada",
+    "changeClinicEncounter",
+    { ...change, id: ended.id, seq: events[0].seq },
+    /terminó/,
+  );
+});
+
 test("who saw a patient is written, shown to whoever supervises, and stays", async () => {
   const before = (await accesses(elsa)).length;
   await good("leo", "clinicPatient", { id: elsa });

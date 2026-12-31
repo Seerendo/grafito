@@ -53,6 +53,6 @@ export async function saveReach(
         where id = any(string_to_array(${orgIds.join("\n")}, E'\\n'))`;
     return true;
   });
-  forgetExtensionChoice(id);
+  forgetExtensionChoice();
   return saved;
 }
