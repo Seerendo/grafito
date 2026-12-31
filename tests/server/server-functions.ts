@@ -47,6 +47,8 @@ export const sql: Sql = client(db, (run) =>
 );
 
 export const closeDatabase = () => db.close();
+/** A migration once more, over what a test left written. */
+export const migrateAgain = (text: string) => db.exec(text);
 
 type DirectoryPerson = { uid: string; name: string; email: string; dn: string };
 /** Who the directory (LDAP) knows, by login. */

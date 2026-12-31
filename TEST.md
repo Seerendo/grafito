@@ -4631,3 +4631,14 @@ Inventario, the first module made only with the registry.
 | In the browser: nursing with its new fields, and a right click on a line and on the list (`clinic-nursing.e2e.mjs`, 7)                                                 | ✅       |
 | The page of a patient has no tab of Citas, Enfermería nor the clinical record (`clinic-appointments.e2e.mjs`, 11; `clinic.e2e.mjs`, 15)                                | ✅       |
 | Keeping a draft took away a line of the background that was added and not written yet                                                                                  | ✅ Fixed |
+
+### Round 251: the codes of HL7 in the catalogues, and a right click on the tabs of a module
+
+| Test                                                                                                                                                        | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Each line says its standard, and the seven that have none do not pass for one (`clinic-standards.test.ts`)                                                  | ✅     |
+| Over the catalogues of before: each gets its code, one that somebody changed is kept, ids stay, and twice is the same (`clinic-standards.test.ts`)          | ✅     |
+| Two lines with the same code of a standard, not with one of its own; one made from a name does not take the code of a standard (`clinic-standards.test.ts`) | ✅     |
+| A document registered with the code of before says that of now (`clinic-standards.test.ts`)                                                                 | ✅     |
+| In the browser: the standard in the list, and a new line with a code of HL7 (`clinic-appointments.e2e.mjs`)                                                 | ✅     |
+| In the browser: right click on a tab, close it, the others and those to the right; what is not saved is asked, and the last one stays (`clinic.e2e.mjs`)    | ✅     |

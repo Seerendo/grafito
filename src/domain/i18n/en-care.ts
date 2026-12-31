@@ -1,6 +1,11 @@
 /** English of Atención médica, a part of Salud. */
 export const enCare: Record<string, string> = {
   "Atención médica": "Medical attention",
+  Estándar: "Standard",
+  "Código de HL7": "HL7 code",
+  "Código propio": "A code of its own",
+  "Mantener abierta": "Keep open",
+  "Cerrar las de la derecha": "Close those to the right",
   "Atenciones médicas": "Medical attentions",
   "Atención: {0}": "Attention: {0}",
   "Historia: {0}": "Record: {0}",

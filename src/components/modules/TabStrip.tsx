@@ -1,6 +1,7 @@
 import { X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { t } from "@/app/i18n";
+import { useContextMenu } from "@/components/ui/use-context-menu";
 import { Sure } from "@/components/ui/Sure";
 import { useTabDrag } from "@/components/ui/use-tab-drag";
 import type { Tab, useTabs } from "./tabs";
@@ -15,8 +16,30 @@ export function TabStrip({
   active: string;
   lookOf: (key: string) => { name: string; icon: LucideIcon };
 }) {
-  const [leaving, setLeaving] = useState<Tab | null>(null);
-  const close = (tab: Tab) => (tab.dirty ? setLeaving(tab) : tabs.close(tab.key));
+  const [leaving, setLeaving] = useState<Tab[] | null>(null);
+  const menu = useContextMenu();
+  const close = (...gone: Tab[]) =>
+    gone.some((tab) => tab.dirty) ? setLeaving(gone) : tabs.close(...gone.map(({ key }) => key));
+  const openMenu = (event: MouseEvent, tab: Tab) => {
+    const others = tabs.list.filter((one) => one !== tab);
+    const after = tabs.list.slice(tabs.list.indexOf(tab) + 1);
+    menu.open(event, [
+      { label: t("Abrir"), onClick: () => tabs.open(tab.key, false) },
+      ...(tab.key === tabs.passing
+        ? [{ label: t("Mantener abierta"), onClick: () => tabs.open(tab.key) }]
+        : []),
+      // The last one stays.
+      ...(others.length
+        ? [
+            { label: t("Cerrar"), onClick: () => close(tab) },
+            { label: t("Cerrar las demás"), onClick: () => close(...others) },
+          ]
+        : []),
+      ...(after.length
+        ? [{ label: t("Cerrar las de la derecha"), onClick: () => close(...after) }]
+        : []),
+    ]);
+  };
   return (
     <div
       role="tablist"
@@ -33,6 +56,7 @@ export function TabStrip({
           alone={tabs.list.length === 1}
           onOpen={(keep) => tabs.open(tab.key, keep)}
           onClose={() => close(tab)}
+          onMenu={(event) => openMenu(event, tab)}
           onMove={(to) => tabs.move(tab.key, to)}
         />
       ))}
@@ -43,11 +67,12 @@ export function TabStrip({
           action={t("Salir sin guardar")}
           onClose={() => setLeaving(null)}
           onYes={async () => {
-            tabs.close(leaving.key);
+            tabs.close(...leaving.map(({ key }) => key));
             setLeaving(null);
           }}
         />
       ) : null}
+      {menu.element}
     </div>
   );
 }
@@ -60,6 +85,7 @@ function OneTab({
   alone,
   onOpen,
   onClose,
+  onMenu,
   onMove,
 }: {
   tab: Tab;
@@ -69,6 +95,7 @@ function OneTab({
   alone: boolean;
   onOpen: (keep: boolean) => void;
   onClose: () => void;
+  onMenu: (event: MouseEvent) => void;
   onMove: (to: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -83,6 +110,7 @@ function OneTab({
       data-tab={tab.key}
       {...handlers}
       onDoubleClick={() => onOpen(true)}
+      onContextMenu={onMenu}
       onAuxClick={(event) => {
         if (event.button === 1 && !alone) onClose();
       }}

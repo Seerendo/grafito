@@ -332,7 +332,7 @@ Each one is of use by itself, goes off by default, and has its tests, documents 
 
 ### What there is
 
-Migrations `0140` to `0146`, of phases 0 and 1, and part of 2:
+Migrations `0140` to `0147`, of phases 0 and 1, and part of 2:
 
 - The family in the registry (`within`), its icon and one window with a menu on its left, a tree: **Pacientes**, **Personas**, **Citas**
   and **Configuración → Catálogos**. What is written on top finds a line, and the starred ones go first.
@@ -361,6 +361,27 @@ Migrations `0140` to `0146`, of phases 0 and 1, and part of 2:
   Cantons and parishes are those of INEC (223 and 1,285, 2026). Deleting is only logical: it is no longer offered, whatever has it keeps it, and it may be restored. What is of a patient is sealed, so
   nobody can tell who uses it, and deleting it for good would leave them without what they say. What an appointment to come needs is not
   deleted. Whoever has `clinic.manage` makes one where it is chosen.
+- **The codes of the catalogues** (`0147_clinic_standards.sql`, `domain/clinic-standards.ts`) are those that [FHIR R4](https://hl7.org/fhir/R4/terminologies-systems.html)
+  says for each datum, so two systems mean the same by them:
+
+  | Catalogue              | Codes                                                                         | With a code of its own               |
+  | ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------ |
+  | Types of document      | `v2-0203`: `NI`, `PPN`, `VS`, `U`                                             | Refugee card                         |
+  | Relations              | `v3-RoleCode`; `v3-RoleClass` for a carer and `v2-0131` for who is not family |                                      |
+  | Marital status         | `v3-MaritalStatus`, and `UNK` of `v3-NullFlavor`                              |                                      |
+  | Religion               | `v3-ReligiousAffiliation`                                                     | None, Deism                          |
+  | Languages              | BCP 47                                                                        |                                      |
+  | Countries, nationality | ISO 3166                                                                      | Arab, Korean: neither is one country |
+  | Places of attention    | `v3-RoleCode` of a location, and `VR` of `v3-ActCode`                         | Shelter, foster home, street         |
+  | Types of appointment   | `v2-0276`                                                                     |                                      |
+
+  A line says which one it is, and a new one may take any of theirs. Two lines may be the same for a standard, as living together and doing so by law.
+  What a patient has is the id of a line, so changing its code changes nothing of them, and a code that somebody had written is kept. **What has
+  no equal is not given the nearest one**: education (HL7 joins the level and whether it was finished), ethnicity, occupation,
+  insurance, prefixes and suffixes (plain text in FHIR), provinces, cantons and parishes (INEC). Procedures, contraceptives, reasons and
+  specialties are SNOMED CT in FHIR, which needs a licence of the country. Of sex, `transfemale` and `transmale` are `transgender-female` and `transgender-male`
+  of `gender-identity`, which R4 keeps apart from `gender`.
+
 - **Citas** (`server/clinic/appointments.ts`): the hours of each professional, in their time zone, say the free times. Giving one holds the
   professional, the room and the patient, in that order, looks again at what is taken, and offers the nearest free times when it clashes. The
   same function changes it, with what it said kept and sealed. Who comes is

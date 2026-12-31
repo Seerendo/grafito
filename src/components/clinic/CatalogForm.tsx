@@ -18,6 +18,7 @@ import {
   type CatalogKind,
   type Hours,
 } from "@/domain/clinic-agenda";
+import { standardOf, standardsOf } from "@/domain/clinic-standards";
 import { FIRST_STEP_NAMES, FIRST_STEPS, type FirstStep } from "@/domain/clinic-nursing";
 import { saveClinicCatalog } from "@/server/clinic-catalog.functions";
 import { ZONE, type Catalog } from "./use-catalog";
@@ -60,6 +61,7 @@ export function CatalogForm({
   const set = (change: Partial<typeof had>) => setData((now) => ({ ...now, ...change }));
   const minutes = Number(data.minutes);
   const within = CATALOG_WITHIN[kind];
+  const standards = standardsOf(kind);
   const found = {
     name: data.name.trim() ? "" : t("Escribe el nombre."),
     minutes:
@@ -98,6 +100,19 @@ export function CatalogForm({
               onChange={(code) => set({ code })}
               hint={item || data.code ? undefined : t("En blanco, sale del nombre.")}
             />
+            {standards.length ? (
+              <Pick
+                label={t("Código de HL7")}
+                choices={standards.map(({ code, name, label }) => ({
+                  id: code,
+                  name: `${code} · ${name}`,
+                  hint: label,
+                }))}
+                value={standardOf(kind, data.code)?.code ?? ""}
+                onChange={(code) => set({ code })}
+                none={t("Código propio")}
+              />
+            ) : null}
             {kind === "service" || kind === "professional" ? (
               <Pick
                 label={t("Especialidad")}

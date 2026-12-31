@@ -464,7 +464,35 @@ describe("clinic", { timeout: 300_000 }, () => {
     assert.equal((await tabs(page)).length, 3, "they are there after reading the page again");
     const kept = await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
     assert.equal(kept.includes("Ficticia"), false, "no name of a patient stays in the browser");
+    // A right click on a tab, as on those outside.
+    const strip = page.locator('[data-ui="module-tabs"]');
+    const menu = page.getByRole("menu");
+    const press = async (name, item) => {
+      await strip.getByRole("tab", { name }).click({ button: "right" });
+      await menu.waitFor();
+      if (item) await menu.getByRole("menuitem", { name: item, exact: true }).click();
+      return item ? [] : menu.getByRole("menuitem").allInnerTexts();
+    };
+    assert.deepEqual(await press("Pacientes"), [
+      "Abrir",
+      "Cerrar",
+      "Cerrar las demás",
+      "Cerrar las de la derecha",
+    ]);
+    await shot(page, "tab-menu");
+    await page.keyboard.press("Escape");
+    await press("Catálogos", "Cerrar");
+    assert.deepEqual(await tabs(page), ["Pacientes", "Elsa Ficticia Inventada"]);
+    // With something in it that is not saved, it is asked first.
     await closeTab(page);
+    await tab(page).getByRole("button", { name: "Nuevo paciente" }).click();
+    await tab(page).getByLabel("Nombres").first().fill("Nadie");
+    await tree(page).getByRole("button", { name: "Catálogos", exact: true }).dblclick();
+    await press("Catálogos", "Cerrar las demás");
+    await page.getByRole("button", { name: "Salir sin guardar" }).click();
+    assert.deepEqual(await tabs(page), ["Catálogos"]);
+    assert.deepEqual(await press("Catálogos"), ["Abrir"], "the last one stays");
+    await page.keyboard.press("Escape");
   });
 
   test("the columns are chosen, ordered and kept", async () => {

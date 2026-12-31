@@ -213,6 +213,18 @@ describe("clinic appointments", { timeout: 400_000 }, () => {
     await shot("professional");
     await button("Guardar").click();
     await rows.getByText("Nadie Inventado").waitFor();
+    // What HL7 has a code for says which one, and it may be chosen.
+    await catalog("document");
+    await rows.filter({ hasText: "Cédula" }).getByText("NI", { exact: true }).waitFor();
+    await rows.getByText("HL7 v2-0203 · Passport number").waitFor();
+    await button("Nuevo").click();
+    await tab().getByLabel("Nombre").fill("Licencia inventada");
+    await tab().getByRole("combobox", { name: "Código de HL7" }).fill("driver");
+    await page.locator('[data-ui="pick"]').getByRole("option").first().click();
+    assert.equal(await tab().getByLabel("Código", { exact: true }).inputValue(), "DL");
+    await shot("standard");
+    await button("Guardar").click();
+    await rows.filter({ hasText: "Licencia inventada" }).getByText("DL", { exact: true }).waitFor();
     // What is taken out is no longer offered, and may come back.
     await catalog("civil");
     const viudo = rows.filter({ hasText: "Viudo" });

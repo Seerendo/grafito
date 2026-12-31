@@ -18,14 +18,22 @@ export const SEX_NAMES: Record<Sex, string> = {
  */
 export type PatientDocument = { type: string; number: string; name?: string; code?: string };
 const OLD_NAMES: Record<string, [name: string, code: string]> = {
-  national: ["Documento nacional", "DN"],
-  passport: ["Pasaporte", "PAS"],
-  other: ["Otro documento", "OTR"],
+  national: ["Documento nacional", "NI"],
+  passport: ["Pasaporte", "PPN"],
+  other: ["Otro documento", "U"],
+};
+/** Those of before HL7's, still kept with whoever was registered then. */
+const OLD_CODES: Record<string, string> = {
+  "national CED": "NI",
+  "national DN": "NI",
+  "passport PAS": "PPN",
+  "visa VIS": "VS",
+  "other OTR": "U",
 };
 export const documentName = ({ type, name }: PatientDocument): string =>
   name ?? OLD_NAMES[type]?.[0] ?? "Documento";
 export const documentCode = ({ type, code }: PatientDocument): string =>
-  code ?? OLD_NAMES[type]?.[1] ?? "";
+  OLD_CODES[`${type} ${code}`] ?? code ?? OLD_NAMES[type]?.[1] ?? "";
 
 export type PatientContact = { name: string; relation: string; phone: string; address: string };
 /** Who a patient is: all of it is sealed. */

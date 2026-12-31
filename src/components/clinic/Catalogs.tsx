@@ -18,6 +18,7 @@ import {
   type CatalogKind,
 } from "@/domain/clinic-agenda";
 import { CODE_NAMES, type CodeSystem } from "@/domain/clinic-codes";
+import { hasStandard, standardOf } from "@/domain/clinic-standards";
 import { foldText } from "@/domain/search-text";
 import { saveClinicCatalog } from "@/server/clinic-catalog.functions";
 import { CatalogForm } from "./CatalogForm";
@@ -181,6 +182,19 @@ function Lines({
   const columns: Column<CatalogItem>[] = [
     { id: "code", name: "Código", cell: (item) => item.code },
     { id: "name", name: "Nombre", cell: (item) => t(item.name), long: true },
+    ...(hasStandard(kind)
+      ? [
+          {
+            id: "standard",
+            name: "Estándar",
+            cell: (item: CatalogItem) => {
+              const one = standardOf(kind, item.code);
+              return one ? <span title={one.system}>{`${one.label} · ${one.name}`}</span> : "";
+            },
+            long: true as const,
+          },
+        ]
+      : []),
     ...(within
       ? [
           {

@@ -66,12 +66,13 @@ export function useTabs(store: string, active: string, show: (key: string) => vo
     });
     show(key);
   };
-  const close = (key: string) => {
-    const at = shown.findIndex((one) => one.key === key);
-    const rest = shown.filter((one) => one.key !== key);
+  /** One, or several at once; the last one stays. */
+  const close = (...keys: string[]) => {
+    const at = shown.findIndex((one) => one.key === active);
+    const rest = shown.filter((one) => !keys.includes(one.key));
     if (!rest.length) return;
     setTabs((had) => ({ ...had, list: rest }));
-    if (key !== active) return;
+    if (!keys.includes(active)) return;
     const last = seen.current.filter((one) => rest.some((tab) => tab.key === one)).at(-1);
     show(last ?? rest[Math.min(at, rest.length - 1)]!.key);
   };

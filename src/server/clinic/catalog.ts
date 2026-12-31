@@ -10,6 +10,7 @@ import {
   WORK_CATALOGS,
 } from "@/domain/clinic-agenda";
 import { REQUIRABLE } from "@/domain/clinic-fields";
+import { standardOf } from "@/domain/clinic-standards";
 import { PERMISSION } from "@/domain/permissions";
 import { foldText } from "@/domain/search-text";
 import type { Sql } from "@/lib/db";
@@ -200,8 +201,11 @@ export async function saveCatalogItem(context: ClinicContext, input: CatalogInpu
   // Two parishes of different cantons may be called the same.
   if (others.some((one) => same(one.name, name) && (one.details.parentId ?? "") === parentId))
     throw new ClinicError("Ya hay uno con ese nombre.");
-  const code = input.code || had?.code || newCode(name, others);
-  if (others.some((one) => same(one.code, code)))
+  const typed = input.code || had?.code || newCode(kind, name, others);
+  const standard = standardOf(kind, typed);
+  const code = standard?.code ?? typed;
+  // Two lines may be the same for a standard, and not among those of the institution.
+  if (!standard && others.some((one) => same(one.code, code)))
     throw new ClinicError("Ya hay uno con ese código.");
   try {
     await sql.transaction(async (tx) => {
@@ -248,13 +252,14 @@ export async function saveCatalogItem(context: ClinicContext, input: CatalogInpu
   };
 }
 
-/** Three letters of the name, with a number if they are taken. */
-function newCode(name: string, others: readonly CatalogItem[]): string {
+/** Three letters of the name, with a number if they are taken or mean something in a standard. */
+function newCode(kind: CatalogKind, name: string, others: readonly CatalogItem[]): string {
   const start =
     (foldText(name).match(/[a-z0-9]/g) ?? []).slice(0, 3).join("").toUpperCase() || "COD";
   const taken = new Set(others.map((one) => one.code.toUpperCase()));
-  if (!taken.has(start)) return start;
-  for (let count = 2; ; count++) if (!taken.has(`${start}${count}`)) return `${start}${count}`;
+  const free = (code: string) => !taken.has(code) && !standardOf(kind, code);
+  if (free(start)) return start;
+  for (let count = 2; ; count++) if (free(`${start}${count}`)) return `${start}${count}`;
 }
 
 /** Only what is of that kind, and pointing to what is there. */
