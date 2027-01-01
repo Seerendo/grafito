@@ -1,11 +1,11 @@
 # Modules: design
 
-> **Status: phases 0 to 7 are built (2026-12-30): twenty modules have a switch, go through one door, can be for only some organizations, a new installation starts with the core, and the first module of the ERP, Inventario, is made only with the registry.** Analysed commit: `effbffc`, version 1.0.0,
+> **Status: phases 0 to 7 are built (2026-12-30): twenty modules have a switch, go through one door, can be for only some organizations, and a new installation starts with the core.** The first module made only with the registry, Inventario, was taken out on 2026-12-31: it was not for a document manager. Analysed commit: `effbffc`, version 1.0.0,
 > 139 migrations.
 > The recommended option was taken at each decision ([section 9](#9-decisions)); any of them can be changed before its phase.
 
 Grafito becomes a small core plus modules that are turned on one by one, for the installation, for some organizations and,
-through roles, for some people. It is the base for treating it as an ERP. Two rules are above everything else here:
+through roles, for some people. Two rules are above everything else here:
 
 1. **Nothing is lost.** Everything Grafito does today is in [MODULES-INVENTORY.md](MODULES-INVENTORY.md) with its module, and a
    test keeps it so.
@@ -66,7 +66,6 @@ The eight that exist keep their identifier, so what each installation chose is k
 | `git` \*           | Git                  | Folders synchronized with GitHub or GitLab                                   |             |                                        |                                                 |
 | `api`              | API REST             | `/api/v1`                                                                    |             |                                        |                                                 |
 | `asistentes`       | Asistentes           | MCP                                                                          |             |                                        |                                                 |
-| `inventario`       | Inventario           | Items, warehouses, stock and movements                                       |             |                                        |                                                 |
 | `webdav`           | WebDAV               | The vault as a disk                                                          |             |                                        |                                                 |
 
 \* Exists today as an extension.
@@ -257,16 +256,16 @@ shortcut) is held by the browser suites of `tests/e2e/`; the features that have 
 Each is released by itself, leaves Grafito whole and can wait for the next as long as needed. **Until phase 6 nothing is off
 that was not off before.**
 
-| Phase                                | What it brings                                                                                                                             | Ready when                                                                                         |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| **0. Inventory** (done)              | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
-| **1. One door** (done)               | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
-| **2. Untying** (done)                | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
-| **3. People's modules** (done)       | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
-| **4. Documents' modules** (done)     | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
-| **5. By organization** (done)        | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
-| **6. The minimum by default** (done) | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
-| **7. The first of the ERP** (done)   | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
+| Phase                                      | What it brings                                                                                                                             | Ready when                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| **0. Inventory** (done)                    | The registry with every module declared and the guards. Nothing changes for anybody                                                        | A function with no module fails the tests; the pictures of 1.0.0 are saved                         |
+| **1. One door** (done)                     | The eight extensions go through it. H1, H2, H3, H9                                                                                         | Each of the eight, off, passes "each one off"                                                      |
+| **2. Untying** (done)                      | The live connection, the cleaning passes and the shared pieces of interface go to the core. Calls work without a conversation. H4, H5, H6  | With the routes of the chat refused, bell, calls and projects still arrive                         |
+| **3. People's modules** (done)             | Switches for `calendario`, `chat`, `api`, `asistentes`, `webdav`; `mcp.use` and `webdav.use`                                               | The same, for the five. Phones, disks and assistants already connected go on without touching them |
+| **4. Documents' modules** (done)           | `tablas`, `aplicaciones`, `office`, `firmas`, `dibujos`, `descubrimiento`, and `mesa` apart from `proyectos`, with their keys              | A document of each opens to be read with its module off; links come back                           |
+| **5. By organization** (done)              | `scope`, `module_org`, and the choice in the administration. H7                                                                            | Two organizations with different modules, and a person in both                                     |
+| **6. The minimum by default** (done)       | Profiles, for **new** installations only: Núcleo, Colaboración, Completo. `docker-compose.core.yml` without the services that are not used | A new one starts with the core; one that updates changes nothing                                   |
+| **7. A new module** (done, then taken out) | A new module made only with the registry, to prove the contract                                                                            | It touches no file of another module                                                               |
 
 Order matters in one place: **2 goes before 3**, or turning the chat off would silence the bell.
 
@@ -410,32 +409,16 @@ A new installation starts with **Núcleo** unless something else is chosen in **
 
 ### What phase 7 left
 
-**Inventario**: the items of an organization, its warehouses, what there is in each and every movement. Migration `0139_stock.sql`; off,
-and only administrators have its permissions (`stock.use`, `stock.move`, `stock.manage`).
+**Inventario**, the items and warehouses of an organization, proved that a module can be made only with the registry. It had nothing to do
+with documents, and was taken out on 2026-12-31 with what only it used: the window that the desktop opened for any module. It is in the
+history of the code (commit `f3cc469`) for whoever needs that way of doing it. Migration `0149_stock_out.sql` takes it out of a database
+that had it. If something was written in it, its tables stay, and nothing reads them.
 
-- **Why it is not a table.** What there is has to add up when two people take the same thing at once. Only a movement changes it, one
-  after another for each item, and none leaves less than nothing. Movements are not changed nor deleted: a mistake is put right with
-  another one, or with a count.
-- **Whose it is.** Everything has its organization. A person sees that of theirs, if they have the module; administrators, that of all.
-- **What it takes from the core**: people, organizations, roles, the log, the bell (whoever has `stock.manage` hears that an item is
-  below its minimum), the personal data and the backup. An organization with movements is not deleted.
-- **It touches no file of another module.** The desktop learnt once to open the window of any module (`domain/modules/windows.ts`,
-  `app/module-windows.ts`), so the next one adds its line there and nothing else of the desktop changes.
+## 8. New modules
 
-- **Federation.** Its three permissions are out of reach of a Hub, as every new one until somebody decides otherwise: it neither gives
-  them nor changes whoever has them.
+Grafito is a document manager. What is not about documents, or about the people who work with them, is a program of its own.
 
-What the next one touches of the core: its entry in the registry, its line in those two files, its permissions
-(`domain/permissions.ts`), its notices (`domain/notices.ts` and the icon in the bell), its part of the personal data, what stops an
-organization from being deleted, and its texts. The rest is its own: `server/<name>.functions.ts`, `server/<name>/`,
-`components/<name>/`, `routes/<name>.tsx`, its migration and its tests.
-
-Not made: costs and prices, serial numbers and batches, orders to suppliers, importing from a file, and tools for assistants and the
-REST API.
-
-## 8. New modules of the ERP
-
-What a new one (stock, purchases, invoicing, staff...) must bring. Which ones, and in what order, is not decided here.
+What a new one must bring:
 
 1. Its declaration, off by default, with its permission given to no role but the administrator's.
 2. Its tables with its own prefix. People, organizations and documents are **those of the core**: it points to them, it does not

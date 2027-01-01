@@ -51,8 +51,10 @@ test("a database that a newer version changed is refused, and says which one", (
   assert.doesNotThrow(() => refuseNewerData(paths, []));
   assert.doesNotThrow(() => refuseNewerData(paths, ["0001_a.sql"]));
   assert.doesNotThrow(() => refuseNewerData(paths, ["0002_b.sql", "0001_a.sql"]));
-  // Those of Salud, which left Grafito.
-  assert.doesNotThrow(() => refuseNewerData(paths, ["0001_a.sql", "0140_clinic.sql"]));
+  // Those of Inventario and Salud, which left Grafito.
+  assert.doesNotThrow(() =>
+    refuseNewerData(paths, ["0001_a.sql", "0139_stock.sql", "0140_clinic.sql"]),
+  );
   assert.throws(
     () => refuseNewerData(paths, ["0001_a.sql", "0002_b.sql", "0004_d.sql", "0003_c.sql"]),
     (error) =>

@@ -23,8 +23,6 @@ import { useWindowInfo } from "@/app/window-context";
 import { refreshDesktop, refreshWindow } from "@/app/window-refresh";
 import { usePermissions } from "@/app/permissions";
 import { PERMISSION } from "@/domain/permissions";
-import { MODULE_SCREENS } from "@/app/module-windows";
-import { isModuleWindow } from "@/domain/modules/windows";
 import type { DesktopWindow, WindowView } from "@/domain/vault/windows";
 import { CalendarNotices } from "@/components/calendar/CalendarNotices";
 import { IncomingCalls } from "@/components/calls/IncomingCalls";
@@ -282,7 +280,6 @@ export function WindowDesktop({
       view.kind === "chat" ||
       view.kind === "calls" ||
       view.kind === "projects" ||
-      view.kind === "module" ||
       Object.values(launch).filter(Boolean).length > 1
     )
       windows.setView(id, view);
@@ -304,10 +301,6 @@ export function WindowDesktop({
     else if (key === "place:projects") open({ kind: "projects" });
     else if (key === "place:trash") open({ kind: "trash" });
     else if (key === "place:admin") open({ kind: "admin" });
-    else {
-      const id = key.slice("place:".length);
-      if (isModuleWindow(id)) open({ kind: "module", id });
-    }
   };
 
   const vaultMenu = useRowMenu(onOpenNote);
@@ -623,14 +616,6 @@ function WindowBody({
           <ProjectsScreen />
         </Suspense>
       );
-    case "module": {
-      const Screen = MODULE_SCREENS[view.id].screen;
-      return (
-        <Suspense fallback={<Waiting text={t("Cargando…")} />}>
-          <Screen />
-        </Suspense>
-      );
-    }
     case "mail":
       return later(<MailScreen />);
     case "account":

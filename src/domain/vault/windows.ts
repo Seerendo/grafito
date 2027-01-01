@@ -4,8 +4,6 @@
  * the windows move in (the main area minus the taskbar); every size is in pixels.
  */
 
-import { isModuleWindow, type ModuleWindowId } from "../modules/windows.ts";
-
 /** What a window shows. */
 export type WindowView =
   | { kind: "folder"; folderId: string | null }
@@ -21,8 +19,6 @@ export type WindowView =
   | ({ kind: "calls" } & CallsPlace)
   | ({ kind: "projects" } & ProjectsPlace)
   | { kind: "account"; section: string | null }
-  /** Those of the modules in domain/modules/windows.ts, each with the place it understands. */
-  | { kind: "module"; id: ModuleWindowId; place?: string }
   /** The graph of the personal vault, or of a shared portfolio or workspace. */
   | { kind: "graph"; shareId: string | null };
 
@@ -86,7 +82,6 @@ export function sameTarget(a: WindowView, b: WindowView): boolean {
   if (a.kind === "document" && b.kind === "document") return a.docId === b.docId;
   if (a.kind === "shared-doc" && b.kind === "shared-doc")
     return a.shareId === b.shareId && a.docId === b.docId;
-  if (a.kind === "module" && b.kind === "module") return a.id === b.id;
   if (a.kind === "folder" && b.kind === "folder") return a.folderId === b.folderId;
   if (a.kind === "graph" && b.kind === "graph") return a.shareId === b.shareId;
   if (a.kind === "shares" && b.kind === "shares") return a.workspaces === b.workspaces;
@@ -118,12 +113,7 @@ export function windowFor(
  */
 export function asksForPlace(view: WindowView): boolean {
   return Object.entries(view).some(
-    ([key, value]) =>
-      key !== "kind" &&
-      !(view.kind === "module" && key === "id") &&
-      value !== null &&
-      value !== undefined &&
-      value !== false,
+    ([key, value]) => key !== "kind" && value !== null && value !== undefined && value !== false,
   );
 }
 
@@ -138,15 +128,9 @@ export function reorder<T extends { id: string }>(items: readonly T[], id: strin
 
 /** Where a new window opens: cascading from the top left, sized to the surface. */
 export function nextFrame(count: number, surface: Surface, view: WindowView): Frame {
-  const wide = [
-    "document",
-    "shared-doc",
-    "graph",
-    "calendar",
-    "calls",
-    "projects",
-    "module",
-  ].includes(view.kind);
+  const wide = ["document", "shared-doc", "graph", "calendar", "calls", "projects"].includes(
+    view.kind,
+  );
   const width = Math.max(
     Math.min(MIN_WIDTH, surface.width),
     Math.round(surface.width * (wide ? 0.72 : 0.6)),
@@ -356,10 +340,6 @@ function parseView(raw: unknown): WindowView | null {
       return { kind: "projects", ...parseProjectsPlace(view) };
     case "account":
       return { kind: "account", section: ok(view.section) ? view.section : null };
-    case "module":
-      return isModuleWindow(view.id)
-        ? { kind: "module", id: view.id, ...(ok(view.place) ? { place: view.place } : {}) }
-        : null;
     case "graph":
       return optional(view.shareId)
         ? { kind: "graph", shareId: (view.shareId as string | null) ?? null }

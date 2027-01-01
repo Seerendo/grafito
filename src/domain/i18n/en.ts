@@ -3802,9 +3802,6 @@ export const en: Record<string, string> = {
   "{0} paquetes con retraso": "{0} packages late",
   "sin calendario laboral": "without a working calendar",
   "Ese proyecto no se muestra al Hub.": "That project is not shown to the Hub.",
-  // Inventario
-  Inventario: "Inventory",
-  "Artículos, almacenes y existencias": "Items, warehouses and stock",
   "Mapa de wiki, referencias e invocaciones (Grafeno)":
     "Map of wiki links, references and mentions (Grafeno)",
   "Referencias e invocaciones entre documentos": "References and mentions between documents",
@@ -3815,60 +3812,5 @@ export const en: Record<string, string> = {
   "Cuentas de correo sincronizadas por el servicio mail-sync":
     "Email accounts synced by the mail-sync service",
   "Asistentes (MCP)": "Assistants (MCP)",
-  "Ver los artículos y las existencias de sus organizaciones":
-    "See the items and the stock of their organizations",
-  "Registrar movimientos": "Record movements",
-  "Registrar entradas, salidas, traslados y recuentos":
-    "Record receipts, issues, transfers and counts",
-  "Crear y cambiar artículos y almacenes": "Create and change items and warehouses",
-  Entrada: "Receipt",
-  Salida: "Issue",
-  Traslado: "Transfer",
-  Recuento: "Count",
-  Almacén: "Warehouse",
-  Almacenes: "Warehouses",
-  "Bajo mínimo": "Below minimum",
-  "Buscar artículo": "Search item",
-  "Cantidad contada": "Counted quantity",
-  "Mínimo {0}": "Minimum {0}",
-  "Editar almacén": "Edit warehouse",
-  "Editar artículo": "Edit item",
-  "Escribe una cantidad, con tres decimales como mucho.":
-    "Write a quantity, with three decimals at most.",
-  Existencias: "Stock",
-  Movimiento: "Movement",
-  Movimientos: "Movements",
-  "No perteneces a ninguna organización con inventario.":
-    "You do not belong to any organization with inventory.",
-  "Nuevo almacén": "New warehouse",
-  "Nuevo artículo": "New item",
-  "Qué artículos ver": "Which items to show",
-  Registrar: "Record",
-  "Todavía no hay almacenes.": "There are no warehouses yet.",
-  "Todavía no hay artículos.": "There are no items yet.",
-  "Todavía no hay movimientos.": "There are no movements yet.",
-  "Todos los almacenes": "All warehouses",
-  "«{1}» está por debajo de su mínimo": "“{1}” is below its minimum",
-  "No tienes acceso al inventario de esa organización.":
-    "You have no access to the inventory of that organization.",
-  "No tienes permiso para ver el inventario.": "You are not allowed to see the inventory.",
-  "No tienes permiso para configurar el inventario.":
-    "You are not allowed to set up the inventory.",
-  "No tienes permiso para registrar movimientos.": "You are not allowed to record movements.",
-  "Ese artículo ya no está.": "That item is no longer there.",
-  "Ese almacén ya no está.": "That warehouse is no longer there.",
-  "Ese almacén todavía tiene existencias.": "That warehouse still has stock.",
-  "Ese artículo todavía tiene existencias.": "That item still has stock.",
-  "Ya hay un almacén con ese nombre.": "There is already a warehouse with that name.",
-  "Ya hay un artículo con ese código.": "There is already an item with that code.",
-  "Otra persona cambió este artículo. Ábrelo de nuevo.":
-    "Somebody else changed this item. Open it again.",
-  "Ese artículo está archivado.": "That item is archived.",
-  "Elige un almacén que esté en uso.": "Choose a warehouse in use.",
-  "La cantidad tiene que ser mayor que cero.": "The quantity has to be greater than zero.",
-  "Elige dos almacenes distintos.": "Choose two different warehouses.",
-  "No hay tantas existencias en ese almacén.": "There is not that much stock in that warehouse.",
-  "Esta organización, o una de las que tiene dentro, tiene movimientos en el inventario.":
-    "This organization, or one inside it, has movements in the inventory.",
   Persona: "Person",
 };

@@ -29,7 +29,6 @@ const SWITCHES = [
   "firmas",
   "git",
   "grafo",
-  "inventario",
   "latex",
   "mermaid",
   "mesa",

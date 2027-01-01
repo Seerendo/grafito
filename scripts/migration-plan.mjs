@@ -46,10 +46,12 @@ export function pendingMigrations(paths, applied) {
 }
 
 /**
- * Those of Salud, which left Grafito for a program of its own (Grafiatris). A database that had
- * them is not of a later version; 0148 takes away what they made.
+ * Those of Inventario, which was not for a document manager, and of Salud, which left Grafito for a
+ * program of its own (Grafiatris). A database that had them is not of a later version; 0149 and 0148
+ * take away what they made.
  */
 const RETIRED = new Set([
+  "0139_stock.sql",
   "0140_clinic.sql",
   "0141_clinic_encounter_change.sql",
   "0142_clinic_appointments.sql",

@@ -22,7 +22,6 @@ import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MailRouteImport } from './routes/mail'
 import { Route as ProjectsRouteImport } from './routes/projects'
-import { Route as StockRouteImport } from './routes/stock'
 import { Route as ATokenRouteImport } from './routes/a/$token'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
@@ -163,11 +162,6 @@ const MailRoute = MailRouteImport.update({
 const ProjectsRoute = ProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StockRoute = StockRouteImport.update({
-  id: '/stock',
-  path: '/stock',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ATokenRoute = ATokenRouteImport.update({
@@ -573,7 +567,6 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
   '/projects': typeof ProjectsRoute
-  '/stock': typeof StockRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/live': typeof ApiLiveRoute
@@ -664,7 +657,6 @@ export interface FileRoutesByTo {
   '/cuenta': typeof CuentaRoute
   '/login': typeof LoginRoute
   '/projects': typeof ProjectsRoute
-  '/stock': typeof StockRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/live': typeof ApiLiveRoute
@@ -757,7 +749,6 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/mail': typeof MailRouteWithChildren
   '/projects': typeof ProjectsRoute
-  '/stock': typeof StockRoute
   '/a/$token': typeof ATokenRoute
   '/api/health': typeof ApiHealthRoute
   '/api/live': typeof ApiLiveRoute
@@ -851,7 +842,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/mail'
     | '/projects'
-    | '/stock'
     | '/a/$token'
     | '/api/health'
     | '/api/live'
@@ -942,7 +932,6 @@ export interface FileRouteTypes {
     | '/cuenta'
     | '/login'
     | '/projects'
-    | '/stock'
     | '/a/$token'
     | '/api/health'
     | '/api/live'
@@ -1034,7 +1023,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/mail'
     | '/projects'
-    | '/stock'
     | '/a/$token'
     | '/api/health'
     | '/api/live'
@@ -1127,7 +1115,6 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MailRoute: typeof MailRouteWithChildren
   ProjectsRoute: typeof ProjectsRoute
-  StockRoute: typeof StockRoute
   ATokenRoute: typeof ATokenRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiLiveRoute: typeof ApiLiveRoute
@@ -1277,13 +1264,6 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects'
       preLoaderRoute: typeof ProjectsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/stock': {
-      id: '/stock'
-      path: '/stock'
-      fullPath: '/stock'
-      preLoaderRoute: typeof StockRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/a/$token': {
@@ -2001,7 +1981,6 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MailRoute: MailRouteWithChildren,
   ProjectsRoute: ProjectsRoute,
-  StockRoute: StockRoute,
   ATokenRoute: ATokenRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiLiveRoute: ApiLiveRoute,

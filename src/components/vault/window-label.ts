@@ -17,7 +17,6 @@ import {
 import { leaveCall } from "@/app/calls/live";
 import { t } from "@/app/i18n";
 import { frontGraph, useDesktopWindows } from "@/app/desktop-windows";
-import { MODULE_SCREENS } from "@/app/module-windows";
 import { useShareTrees } from "@/app/share-trees";
 import { useSharedView } from "@/app/shared-view";
 import { useVault } from "@/app/vault/store";
@@ -116,10 +115,6 @@ export function useWindowLabel(view: WindowView): {
       return { title: t("Videollamadas"), icon: Video, tint: "text-muted" };
     case "projects":
       return { title: t("Proyectos"), icon: FolderKanban, tint: "text-muted" };
-    case "module": {
-      const { name, icon } = MODULE_SCREENS[view.id];
-      return { title: t(name), icon, tint: "text-muted" };
-    }
     case "account":
       return { title: t("Cuenta"), icon: UserRound, tint: "text-muted" };
     case "graph":

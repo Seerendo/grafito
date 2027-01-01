@@ -33,9 +33,6 @@ export const PERMISSION = {
   projectsAdmin: "projects.admin",
   resourcesView: "resources.view",
   resourcesManage: "resources.manage",
-  stockUse: "stock.use",
-  stockMove: "stock.move",
-  stockManage: "stock.manage",
   /** Only while the federation is on (server/federation/access.ts). */
   federationShare: "federation.share",
 } as const;

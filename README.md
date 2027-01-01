@@ -2083,23 +2083,6 @@ of dates, hours, the load of people, sprints, versions, rules, notices, webhooks
 
 An organization cannot be deleted while it, or a team of it, has projects or takes part in one.
 
-## Inventory
-
-What each organization keeps, where, and what moved it. It starts off.
-
-1. **Administración → Extensiones → Inventario** turns it on. It needs no service.
-2. **Usuarios y permisos → Roles → Inventario** says who sees it (**Ver**), who records movements
-   (**Registrar movimientos**) and who makes items and warehouses (**Configurar**). At first, only
-   administrators.
-3. The **Inventario** icon of the desktop opens the window.
-
-- **Items** (**Existencias**) have a code, a name, a unit and, if wanted, a minimum. Below it they are marked, and whoever sets the
-  inventory up is told in the bell.
-- **Warehouses** (**Almacenes**) are the places where there is something. One with stock inside cannot be archived.
-- **Movements**: **Entrada**, **Salida**, **Traslado** from one warehouse to another, and **Recuento**, which leaves what was
-  counted. Nothing goes out that is not there. They are not changed nor deleted: a mistake is put right with another movement.
-- Each person sees the inventory of their organizations. An organization with movements cannot be deleted.
-
 ## Federation
 
 Several Grafitos can work together, each with its own server, documents, keys and people. One of them, the **Hub**, sees how the

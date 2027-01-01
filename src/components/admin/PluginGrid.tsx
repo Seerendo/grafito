@@ -1,7 +1,6 @@
 import {
   AppWindow,
   Bot,
-  Boxes,
   Braces,
   CalendarDays,
   Compass,
@@ -50,7 +49,6 @@ const ICONS: Record<string, LucideIcon> = {
   firmas: Signature,
   git: GitBranch,
   grafo: Waypoints,
-  inventario: Boxes,
   latex: Sigma,
   mermaid: Workflow,
   mesa: LifeBuoy,

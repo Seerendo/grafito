@@ -88,12 +88,6 @@ const SUBJECTS: Subject[] = [
     query: `select channel, share_id, form_doc_id, at from access_event where actor_id = $1 order by at`,
   },
   {
-    file: "inventario",
-    query: `select o.name as organization, i.code, i.name, m.kind, m.quantity, m.reason, m.created_at
-      from stock_move m join stock_item i on i.id = m.item_id join app_org o on o.id = m.org_id
-      where m.actor_id = $1 order by m.seq`,
-  },
-  {
     file: "git",
     query: `select provider, base_url, repo, branch, folder, direction, last_sync_at, created_at
       from git_link where user_id = $1 order by repo`,

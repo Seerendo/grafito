@@ -28,9 +28,6 @@ const DECIDED: Record<string, string> = {
 const LATER: Record<string, string> = {
   "mcp.use": "Whoever had api.use: it opened both",
   "webdav.use": "Every role: WebDAV asked for none",
-  "stock.use": "Only administrators: a new module is given to nobody else",
-  "stock.move": "Only administrators: a new module is given to nobody else",
-  "stock.manage": "Only administrators: a new module is given to nobody else",
   ...Object.fromEntries(
     ["tables", "apps", "office", "signatures", "drawings", "latex", "discovery"].map((one) => [
       `${one}.use`,

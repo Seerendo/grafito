@@ -8,37 +8,31 @@ What Grafito did when the modules began (version 1.0.0 and what came after it, 1
 - `tests/server/modules-start.json` is this same list. `tests/server/modules.test.ts` reads the code, the tools and a
   migrated database, and fails when something has no module or has two, or when something of the list is gone.
 
-|                    | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
-| ------------------ | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
-| `nucleo`           |              169 |     25 |              26 |               6 |      14 |       4 |          24 |      65 |
-| `vinculos`         |                  |        |               2 |                 |         |         |           1 |         |
-| `grafo`            |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
-| `descubrimiento`   |                4 |        |                 |               1 |         |         |           1 |       5 |
-| `mermaid`          |                  |        |                 |                 |         |         |             |         |
-| `tablas`           |               25 |      9 |              16 |                 |         |       1 |           1 |       6 |
-| `aplicaciones`     |               11 |      1 |               9 |                 |         |         |           1 |       1 |
-| `office`           |                2 |      2 |               1 |                 |         |         |           1 |         |
-| `firmas`           |                9 |        |                 |                 |         |         |           1 |       5 |
-| `dibujos`          |                2 |      1 |                 |                 |         |         |           1 |         |
-| `latex`            |                3 |        |               3 |                 |         |         |           1 |         |
-| `calendario`       |               23 |      1 |               7 |               1 |       2 |       1 |           1 |       5 |
-| `chat`             |               33 |      2 |                 |               2 |       2 |       4 |           1 |       9 |
-| `videollamadas`    |               25 |      3 |                 |               2 |       2 |       8 |           2 |       8 |
-| `correo`           |               38 |      5 |              17 |               2 |       2 |         |           1 |      15 |
-| `proyectos`        |              159 |     16 |              20 |               9 |       2 |      16 |           5 |      61 |
-| `mesa`             |               15 |      3 |                 |               4 |         |         |             |       9 |
-| `git`              |                5 |      1 |                 |               2 |         |         |           1 |       2 |
-| `api`              |                  |      5 |                 |                 |         |         |           1 |         |
-| `asistentes`       |                  |      1 |                 |                 |         |         |           1 |         |
-| `webdav`           |                  |      2 |                 |                 |         |         |           1 |         |
-| `federacion`       |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
-| `inventario`       |                8 |      1 |                 |                 |       2 |       1 |           3 |       4 |
-| `salud`            |                9 |      1 |                 |                 |       2 |         |           3 |      15 |
-| `salud-admision`   |                1 |        |                 |                 |         |         |           1 |       2 |
-| `salud-citas`      |                6 |        |                 |                 |         |         |           1 |       2 |
-| `salud-enfermeria` |                6 |        |                 |                 |         |         |           1 |       2 |
-| `salud-consulta`   |                5 |        |                 |                 |         |         |           1 |       2 |
-| **Total**          |          **625** | **90** |         **105** |          **33** |  **29** |  **41** |      **58** | **253** |
+|                  | Server functions | Routes | Assistant tools | Background work | Windows | Notices | Permissions |  Tables |
+| ---------------- | ---------------: | -----: | --------------: | --------------: | ------: | ------: | ----------: | ------: |
+| `nucleo`         |              169 |     25 |              26 |               6 |      13 |       4 |          24 |      65 |
+| `vinculos`       |                  |        |               2 |                 |         |         |           1 |         |
+| `grafo`          |                7 |        |               4 |               2 |       1 |         |           1 |       2 |
+| `descubrimiento` |                4 |        |                 |               1 |         |         |           1 |       5 |
+| `mermaid`        |                  |        |                 |                 |         |         |             |         |
+| `tablas`         |               25 |      9 |              16 |                 |         |       1 |           1 |       6 |
+| `aplicaciones`   |               11 |      1 |               9 |                 |         |         |           1 |       1 |
+| `office`         |                2 |      2 |               1 |                 |         |         |           1 |         |
+| `firmas`         |                9 |        |                 |                 |         |         |           1 |       5 |
+| `dibujos`        |                2 |      1 |                 |                 |         |         |           1 |         |
+| `latex`          |                3 |        |               3 |                 |         |         |           1 |         |
+| `calendario`     |               23 |      1 |               7 |               1 |       2 |       1 |           1 |       5 |
+| `chat`           |               33 |      2 |                 |               2 |       2 |       4 |           1 |       9 |
+| `videollamadas`  |               25 |      3 |                 |               2 |       2 |       8 |           2 |       8 |
+| `correo`         |               38 |      5 |              17 |               2 |       2 |         |           1 |      15 |
+| `proyectos`      |              159 |     16 |              20 |               9 |       2 |      16 |           5 |      61 |
+| `mesa`           |               15 |      3 |                 |               4 |         |         |             |       9 |
+| `git`            |                5 |      1 |                 |               2 |         |         |           1 |       2 |
+| `api`            |                  |      5 |                 |                 |         |         |           1 |         |
+| `asistentes`     |                  |      1 |                 |                 |         |         |           1 |         |
+| `webdav`         |                  |      2 |                 |                 |         |         |           1 |         |
+| `federacion`     |               60 |     11 |                 |               2 |         |       6 |           1 |      33 |
+| **Total**        |          **590** | **88** |         **105** |          **33** |  **24** |  **40** |      **48** | **226** |
 
 In the background work, `start…` is a loop, `look:…` one of the things a loop looks at, and the rest is what is claimed so that one
 replica does it. In the windows, `place:…` is an icon of the desktop.
@@ -96,7 +90,7 @@ their module off and on would not show what breaks. What phase 1 needed was writ
 
 **Background work** (6): `content-index`, `notices-tidy`, `setup-admin`, `startContentIndex`, `startNotifier`, `startTidying`
 
-**Windows** (14): `account`, `admin`, `document`, `folder`, `module`, `place:admin`, `place:personal`, `place:shared`, `place:spaces`, `place:trash`, `share`, `shared-doc`, `shares`, `trash`
+**Windows** (13): `account`, `admin`, `document`, `folder`, `place:admin`, `place:personal`, `place:shared`, `place:spaces`, `place:trash`, `share`, `shared-doc`, `shares`, `trash`
 
 **Notices** (4): `comment`, `share`, `taken`, `transfer`
 
@@ -395,21 +389,3 @@ Drawn by the browser inside a note. The server has nothing of its own for it.
 **Permissions** (1): `federation.share`
 
 **Tables** (33): `federation_agent_key`, `federation_alert`, `federation_calendar_view`, `federation_card`, `federation_delegation`, `federation_event`, `federation_guest`, `federation_inbox`, `federation_introduction`, `federation_invitation`, `federation_invite`, `federation_key`, `federation_letter`, `federation_link`, `federation_listen`, `federation_metric`, `federation_node`, `federation_nonce`, `federation_offer`, `federation_operation`, `federation_operator`, `federation_peer`, `federation_policy`, `federation_policy_assignment`, `federation_policy_received`, `federation_policy_version`, `federation_post`, `federation_remote_reference`, `federation_remote_stop`, `federation_self`, `federation_status`, `federation_subject`, `federation_update`
-
-## inventario
-
-The first module made after the registry (phase 7), so it was not there when the modules began.
-
-**Server functions** (8)
-
-- `stock`: recordStockMove, saveStockItem, saveStockPlace, stockItem, stockItems, stockMoves, stockPlaces, stockReach
-
-**Routes** (1): `/stock`
-
-**Windows** (2): `place:stock`, `stock`
-
-**Notices** (1): `stock-low`
-
-**Permissions** (3): `stock.manage`, `stock.move`, `stock.use`
-
-**Tables** (4): `stock_item`, `stock_level`, `stock_move`, `stock_place`

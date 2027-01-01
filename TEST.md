@@ -4499,17 +4499,6 @@ What a new installation starts with.
 | In the browser with everything off: a folder, a note, sharing, search and the administration (`modules.e2e.mjs`)                               | ✅     |
 | The stack of `docker-compose.core.yml` starts and answers (the "Compose stack" workflow)                                                       | ✅     |
 
-### Round 239: modules, phase 7
-
-Inventario, the first module made only with the registry.
-
-| Test                                                                                                                                                                                 | Result |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| Places, items, the four movements, the minimum and its notice, what each role and organization reaches, off, personal data, and an organization with movements (`stock.test.ts`, 12) | ✅     |
-| In the browser, on Postgres: turned on, set up, moved, two people taking the last of an item at once, the bell, off and on again (`stock.e2e.mjs`, 6)                                | ✅     |
-| Going back to `/stock` opened the last item instead of the list. The address now decides what the window shows                                                                       | ✅     |
-| The three permissions are out of reach of a Hub (`capabilities.test.ts`)                                                                                                             | ✅     |
-
 ### Round 240: a new version, and a mail with a null character
 
 | Test                                                                                                                              | Result |
@@ -4528,15 +4517,14 @@ Inventario, the first module made only with the registry.
 
 ### Round 243: the window of the modules, and what one that is off costs
 
-| Test                                                                                                                                                                                                                       | Result |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Changing an admission asked for a second connection inside its transaction, and waited for itself. Now its key is read with it                                                                                             | ✅     |
-| Closing a tab went to its neighbour, and not to the one before; the buttons of a wide table were out of sight                                                                                                              | ✅     |
-| One question to the database for all the switches, and no background work of a module that is off (`module-cost.test.ts`, 4)                                                                                               | ✅     |
-| All off, at rest: 804 transactions a minute before, 626 now; 629 ms of processor a minute before, 502 now                                                                                                                  | ✅     |
-| `scripts/module-services.sh` stops the services of the modules that are off (625 MB) and brings them back                                                                                                                  | ✅     |
-| The thirteen suites it touches: `modules` (16), `stock` (6), `extensions` (4), `admin-tools` (6), `desktop-windows` (19), `calendar` (21), `projects` (9), `rules` (4), `repos` (4), `calls` (16), `desk` (5), `mail` (53) | ✅     |
-| Inventario: a movement opened before the item was read again offered the same warehouse as from and to                                                                                                                     | ✅     |
+| Test                                                                                                                                                                                                        | Result |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Changing an admission asked for a second connection inside its transaction, and waited for itself. Now its key is read with it                                                                              | ✅     |
+| Closing a tab went to its neighbour, and not to the one before; the buttons of a wide table were out of sight                                                                                               | ✅     |
+| One question to the database for all the switches, and no background work of a module that is off (`module-cost.test.ts`, 4)                                                                                | ✅     |
+| All off, at rest: 804 transactions a minute before, 626 now; 629 ms of processor a minute before, 502 now                                                                                                   | ✅     |
+| `scripts/module-services.sh` stops the services of the modules that are off (625 MB) and brings them back                                                                                                   | ✅     |
+| The twelve suites it touches: `modules` (16), `extensions` (4), `admin-tools` (6), `desktop-windows` (19), `calendar` (21), `projects` (9), `rules` (4), `repos` (4), `calls` (16), `desk` (5), `mail` (53) | ✅     |
 
 ### Round 252: Salud out of Grafito
 
@@ -4547,3 +4535,13 @@ Salud is a program of its own now, Grafiatris. The rounds that were only about i
 | A database that had Salud: what it left in the tables of everybody goes, and the rest stays (`tests/server/salud-out.test.ts`) | ✅     |
 | With patients in it, its own tables stay: they are only deleted by hand (`tests/server/salud-out.test.ts`)                     | ✅     |
 | A database with the migrations retired is not taken for one of a later version (`tests/scripts/migration-plan.test.mjs`)       | ✅     |
+
+### Round 253: Inventario out of Grafito
+
+It was not for a document manager. Its round (239) went with it.
+
+| Checked                                                                                                                     | Result |
+| --------------------------------------------------------------------------------------------------------------------------- | ------ |
+| A database that had it, empty: everything of it goes, and the rest stays (`tests/server/stock-out.test.ts`)                 | ✅     |
+| With something in it, its tables stay and do not stop an organization from being deleted (`tests/server/stock-out.test.ts`) | ✅     |
+| A database with its migration is not taken for one of a later version (`tests/scripts/migration-plan.test.mjs`)             | ✅     |
